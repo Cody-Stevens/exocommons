@@ -72,7 +72,8 @@
           "fix": "Filter cadences explicitly via the `QUALITY` bitmask (for example `quality_bitmask='default'` or custom bit selection) and finite-flux masking (`np.isfinite(flux)`), without rejecting valid SPOC files for containing `NaN` rows.",
           "source_url": "https://archive.stsci.edu/missions/tess/doc/EXP-TESS-ARC-ICD-TM-0014-Rev-F.pdf",
           "last_verified": "2026-11-30",
-          "verification_status": "official_doc"
+          "verification_status": "official_doc",
+          "detail": "TESS SPOC light-curve FITS tables contain `NaN` entries in `SAP_FLUX` and `PDCSAP_FLUX` during spacecraft safe modes, momentum dumps (bit 5, value 32), Earth points (bit 3, value 8), and downlink gaps, accompanied by non-zero `QUALITY` bitmask flags."
         },
         {
           "id": "pdcsap-crowding-double-correction",
@@ -81,7 +82,8 @@
           "fix": "Only apply crowding correction yourself when working from uncorrected `SAP_FLUX` or custom FFI aperture photometry; inspect `CROWDSAP` and `FLFRCSAP` in the `LIGHTCURVE` header first.",
           "source_url": "https://archive.stsci.edu/missions/tess/doc/EXP-TESS-ARC-ICD-TM-0014-Rev-F.pdf",
           "last_verified": "2026-11-30",
-          "verification_status": "official_doc"
+          "verification_status": "official_doc",
+          "detail": "Applying a second dilution factor using header keyword `CROWDSAP` to `PDCSAP_FLUX` inflates transit depth by `1 / CROWDSAP` and biases inferred planet radius upward."
         },
         {
           "id": "btjd-bkjd-tdb-utc-offset",
@@ -90,7 +92,8 @@
           "fix": "Always read `TIMESYS`, `TIMEREF`, `BJDREFI`, and `BJDREFF` from the FITS `LIGHTCURVE` header and convert all datasets to full `BJD_TDB` before joint fitting.",
           "source_url": "https://archive.stsci.edu/missions/tess/doc/EXP-TESS-ARC-ICD-TM-0014-Rev-F.pdf",
           "last_verified": "2026-11-30",
-          "verification_status": "official_doc"
+          "verification_status": "official_doc",
+          "detail": "Mixing TESS `BTJD = BJD_TDB - 2457000.0`, Kepler/K2 `BKJD = BJD_TDB - 2454833.0`, or ground-based `BJD_UTC` timestamps produces multi-year epoch shifts or a 69.184 s systematic offset (since 2017-01-01) in transit timing and ephemerides."
         }
       ],
       "time_system": "TESS SPOC uses BTJD = BJD_TDB - 2457000.0 (BJDREFI=2457000, BJDREFF=0.0, TIMESYS='TDB', TIMEREF='SOLARSYSTEM'). Kepler/K2 uses BKJD = BJD_TDB - 2454833.0. TDB leads UTC by 69.184 s since 2017-01-01 (37 leap seconds + 32.184 s).",
@@ -162,7 +165,8 @@
           "fix": "Add `WHERE default_flag = 1` for one canonical solution per planet, or explicitly aggregate/group by `pl_name` and `pl_refname` when comparing multi-paper solutions.",
           "source_url": "https://exoplanetarchive.ipac.caltech.edu/docs/ps_columns.html",
           "last_verified": "2026-11-30",
-          "verification_status": "official_doc"
+          "verification_status": "official_doc",
+          "detail": "Querying `FROM ps` without `WHERE default_flag = 1` returns one row per published literature solution, producing duplicate `pl_name` values and inflating population statistics."
         },
         {
           "id": "nea-pscomppars-non-self-consistent",
@@ -171,7 +175,8 @@
           "fix": "Use `pscomppars` only for exploratory overviews or completeness plots; use `ps` (`default_flag = 1` or a selected single publication) for physically self-consistent modeling.",
           "source_url": "https://exoplanetarchive.ipac.caltech.edu/docs/ps_columns.html",
           "last_verified": "2026-11-30",
-          "verification_status": "official_doc"
+          "verification_status": "official_doc",
+          "detail": "A single `pscomppars` row combines mass, radius, density, insolation, and stellar parameters drawn from different publications; derived relations such as `rho = M / ((4/3) pi R^3)` or `R_p = (R_p/R_*) * R_*` can disagree."
         },
         {
           "id": "nea-heterogeneous-time-scales",
@@ -180,7 +185,8 @@
           "fix": "Always select `pl_tranmid_systemref` alongside `pl_tranmid` and convert non-TDB epochs before computing ephemerides or O-C diagrams.",
           "source_url": "https://exoplanetarchive.ipac.caltech.edu/docs/ps_columns.html",
           "last_verified": "2026-11-30",
-          "verification_status": "official_doc"
+          "verification_status": "official_doc",
+          "detail": "`pl_tranmid` values are reported in `BJD_TDB` for modern papers but `BJD_UTC` or `HJD` in older literature; ignoring `pl_tranmid_systemref` introduces up to 69.184 s UTC-to-TDB errors or HJD/BJD light-time offsets."
         }
       ],
       "time_system": "Table-dependent per literature reference (`pl_tranmid_systemref`); predominantly BJD_TDB for recent discoveries, with legacy BJD_UTC and HJD rows. Account for the 69.184 s TDB-UTC offset since 2017-01-01.",
@@ -250,7 +256,8 @@
           "fix": "Filter explicitly on `TFOPWG Disposition` (`CP`/`KP` for confirmed/known planets) and record a provenance receipt with UTC timestamp and SHA-256 hash.",
           "source_url": "https://exofop.ipac.caltech.edu/tess/exofop_docs.php",
           "last_verified": "2026-11-30",
-          "verification_status": "official_doc"
+          "verification_status": "official_doc",
+          "detail": "Treating `PC` (Planet Candidate) or `APC` (Ambiguous Planet Candidate) as confirmed planets, or failing to record download UTC timestamp as dispositions change to `CP`, `KP`, `FP`, or `FA`."
         },
         {
           "id": "exofop-bjd-vs-btjd",
@@ -259,7 +266,8 @@
           "fix": "Convert TESS `BTJD` to full `BJD_TDB` (`BTJD + 2457000.0`) before comparing against ExoFOP TOI epochs, and inspect user-uploaded ground-based files for `BJD_UTC` vs `BJD_TDB` (69.184 s gap).",
           "source_url": "https://exofop.ipac.caltech.edu/tess/exofop_docs.php",
           "last_verified": "2026-11-30",
-          "verification_status": "official_doc"
+          "verification_status": "official_doc",
+          "detail": "Comparing ExoFOP `Epoch (BJD)` (~2458325+) directly against TESS SPOC `TIME` (~1325+) without subtracting or adding 2457000.0."
         }
       ],
       "time_system": "TOI table `Epoch (BJD)` uses full BJD_TDB (not BTJD). Community-uploaded follow-up files vary and must be checked for BJD_TDB vs BJD_UTC (69.184 s offset since 2017-01-01).",
@@ -336,7 +344,8 @@
           "fix": "Always retrieve `ruwe`, `astrometric_excess_noise`, `ipd_frac_multi_peak`, and `non_single_star` alongside photometry and astrometry.",
           "source_url": "https://gea.esac.esa.int/archive/documentation/GDR3/Gaia_archive/chap_datamodel/sec_dm_main_source_catalogue/ssec_dm_gaia_source.html",
           "last_verified": "2026-11-30",
-          "verification_status": "official_doc"
+          "verification_status": "official_doc",
+          "detail": "High renormalised unit weight error (`ruwe > 1.4`) or non-zero `non_single_star` flag indicates astrometric perturbation from an unresolved binary, biasing host radius and transit dilution."
         },
         {
           "id": "gaia-epoch-j2016-propagation",
@@ -345,7 +354,8 @@
           "fix": "Propagate `ra`, `dec` from `ref_epoch = 2016.0` using `pmra`, `pmdec` (and `radial_velocity` for extreme cases) with `astropy.coordinates.SkyCoord.apply_space_motion`.",
           "source_url": "https://gea.esac.esa.int/archive/documentation/GDR3/Gaia_archive/chap_datamodel/sec_dm_main_source_catalogue/ssec_dm_gaia_source.html",
           "last_verified": "2026-11-30",
-          "verification_status": "official_doc"
+          "verification_status": "official_doc",
+          "detail": "Cross-matching high proper-motion stars directly against J2000.0 catalogs (2MASS, legacy TIC entries) or 2026 TESS/JWST observations without applying `pmra` and `pmdec` misses nearby M dwarfs."
         },
         {
           "id": "gaia-parallax-inversion-bias",
@@ -354,7 +364,8 @@
           "fix": "Apply the Lindegren et al. (2021) parallax zero-point model (`gaiadr3_zeropoint`) and use Bayesian geometric/photogeometric distance catalogs (Bailer-Jones et al. 2021) for noisy parallaxes.",
           "source_url": "https://www.cosmos.esa.int/web/gaia/edr3-code",
           "last_verified": "2026-11-30",
-          "verification_status": "official_doc"
+          "verification_status": "official_doc",
+          "detail": "Computing `d = 1000 / parallax` directly when `parallax_over_error < 5` or `parallax <= 0` yields unphysical distances and asymmetric uncertainties."
         }
       ],
       "time_system": "Gaia DR3 astrometric reference epoch is J2016.0 in TCB (Barycentric Coordinate Time). Gaia epoch photometry uses BJD(TCB) - 2455197.5. Note secular drift between TCB and TDB (~20 s in the 2020s) plus the 69.184 s TDB-UTC offset.",
@@ -428,7 +439,8 @@
           "fix": "Use SIMBAD for identifier cross-matching, bibliographic lookup, and basic host context; use NASA Exoplanet Archive `ps` and ExoFOP-TESS for planetary confirmation status.",
           "source_url": "https://simbad.cds.unistra.fr/guide/simbad.htx",
           "last_verified": "2026-11-30",
-          "verification_status": "official_doc"
+          "verification_status": "official_doc",
+          "detail": "Stellar parameters, radial velocities, or `otype` labels may reflect older papers and lag recent false-positive retractions or confirmation papers."
         },
         {
           "id": "simbad-planet-vs-host-oid",
@@ -437,7 +449,8 @@
           "fix": "Always select `main_id` and `otype`, and join through the `ident` and `h_link` tables when mapping planet names to host-star astrometry.",
           "source_url": "https://simbad.cds.unistra.fr/guide/simbad.htx",
           "last_verified": "2026-11-30",
-          "verification_status": "official_doc"
+          "verification_status": "official_doc",
+          "detail": "Querying `WASP-12 b` returns the planet object (`otype='Pl'`) whose stellar photometry or parallax columns may differ from or omit host-star rows (`WASP-12`)."
         }
       ],
       "time_system": "Astrometric coordinates are standardized to ICRS at epoch J2000.0; apply `pmra` and `pmdec` before cone-matching against TESS or JWST epochs.",
@@ -509,7 +522,8 @@
           "fix": "Inspect the catalog `ReadMe`, prefer VizieR standardized `_RAJ2000`/`_DEJ2000` when appropriate, and verify time-scale metadata before combining transit times.",
           "source_url": "https://cds.unistra.fr/doc/catstd.htx",
           "last_verified": "2026-11-30",
-          "verification_status": "official_doc"
+          "verification_status": "official_doc",
+          "detail": "Using raw author `RAJ2000`/`DEJ2000` or time columns across different VizieR catalogs without checking each catalog's `ReadMe` introduces coordinate epoch offsets and JD/HJD/BJD_UTC/BJD_TDB mismatches (69.184 s UTC-to-TDB gap)."
         },
         {
           "id": "vizier-multitable-order",
@@ -518,7 +532,8 @@
           "fix": "Request the exact fully qualified table identifier (for example `J/AJ/156/102/table4`) and verify table keys explicitly.",
           "source_url": "https://astroquery.readthedocs.io/en/latest/vizier/vizier.html",
           "last_verified": "2026-11-30",
-          "verification_status": "official_doc"
+          "verification_status": "official_doc",
+          "detail": "Blindly indexing `result[0]` selects a summary or observing-log table instead of the photometry or stellar-parameter table."
         }
       ],
       "time_system": "Catalog-dependent (per source publication ReadMe). Verify whether timestamps are JD, HJD, MJD, BJD_UTC, or BJD_TDB (TDB leads UTC by 69.184 s since 2017-01-01).",
@@ -583,7 +598,8 @@
           "fix": "Use TRILEGAL solely as a statistical background-population prior for false-positive vetting (or use real Gaia DR3 background catalogs as the default in current TRICERATOPS).",
           "source_url": "https://github.com/stevengiacalone/triceratops",
           "last_verified": "2026-11-30",
-          "verification_status": "official_doc"
+          "verification_status": "official_doc",
+          "detail": "Attempting 1-to-1 positional cross-matches against real Gaia/TIC stars or assuming a single Monte Carlo realization captures local cluster overdensities."
         },
         {
           "id": "trilegal-galactic-plane-extinction",
@@ -592,7 +608,8 @@
           "fix": "Record exact TRILEGAL version, IMF, binary fraction, dust extinction law, and limiting magnitude in your provenance receipt, and cross-check dense fields against Gaia DR3 star counts.",
           "source_url": "https://stev.oapd.inaf.it/cgi-bin/trilegal",
           "last_verified": "2026-11-30",
-          "verification_status": "official_doc"
+          "verification_status": "official_doc",
+          "detail": "Default exponential dust-disk settings under- or over-predict faint background star counts near the Galactic plane (`|b| < 15 deg`)."
         }
       ],
       "time_system": "Static synthetic Galactic stellar population model (no observational time coordinate).",
