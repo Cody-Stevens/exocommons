@@ -1,0 +1,58 @@
+name: CI Verify Harness and Archive Kit
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-harness:
+    name: Differential Verification Harness
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: astral-sh/setup-uv@38f3f104447c67c051c4a08e39b64a148898af3a # v4
+      - name: Install and test harness
+        working-directory: packages/harness
+        run: |
+          uv sync --frozen
+          uv run pytest -v
+      - name: Run benchmark suite
+        working-directory: packages/harness
+        run: |
+          uv run exocommons-bench run \
+            --out-json ../../shared-data/benchmarks.json \
+            --out-md ../../shared-data/benchmark-report.md
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: benchmark-artifacts
+          path: |
+            shared-data/benchmarks.json
+            shared-data/benchmark-report.md
+
+  verify-archive-kit:
+    name: Archive Kit and Integrity Validator
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: astral-sh/setup-uv@38f3f104447c67c051c4a08e39b64a148898af3a # v4
+      - name: Install and test archive-kit
+        working-directory: packages/archive-kit
+        run: |
+          uv sync --frozen
+          uv run pytest -v
+      - name: Export static API and llms.txt
+        working-directory: packages/archive-kit
+        run: |
+          uv run exocommons export --out-dir ../../shared-data
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: archive-api-artifacts
+          path: |
+            shared-data/llms.txt
+            shared-data/api/v1/

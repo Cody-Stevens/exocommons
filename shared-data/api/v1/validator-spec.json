@@ -1,0 +1,171 @@
+{
+  "schema_version": "1.0.0",
+  "supported_formats": [
+    "auto",
+    "votable",
+    "csv",
+    "tsv",
+    "fits"
+  ],
+  "severity_levels": [
+    "pass",
+    "info",
+    "warn",
+    "error"
+  ],
+  "time_constants": {
+    "tdb_minus_utc_seconds_post_2017": 69.184,
+    "btjd_offset_days": 2457000.0,
+    "bkjd_offset_days": 2454833.0,
+    "note": "TDB leads UTC by 69.184 s since 2017-01-01 (37 leap seconds + 32.184 s)."
+  },
+  "tess_spoc_quality_flags": {
+    "1": "Attitude Tweak",
+    "2": "Safe Mode",
+    "4": "Coarse Point",
+    "8": "Earth Point",
+    "16": "Argabrightening / Zero Crossing",
+    "32": "Desaturation Event (Momentum Dump)",
+    "64": "Cosmic Ray in Optimal Aperture",
+    "128": "Manual Exclude",
+    "256": "Discontinuity Corrected",
+    "512": "Impulsive Outlier",
+    "1024": "Collateral Cosmic Ray",
+    "2048": "Straylight",
+    "4096": "Planet Search Exclude / CCD Argabrightening",
+    "8192": "Bad Calibration Exclude / Collateral CR",
+    "16384": "Insufficient Targets / Detector Anomaly",
+    "32768": "Bad Background / No Fine Point"
+  },
+  "checks": [
+    {
+      "id": "html_error_disguised_as_data",
+      "formats": [
+        "votable",
+        "csv",
+        "tsv",
+        "fits"
+      ],
+      "severity": "error",
+      "description": "Catches HTML gateway/proxy error pages (502/503/504/429/403 or DOCTYPE html) saved into data files."
+    },
+    {
+      "id": "votable_query_overflow",
+      "formats": [
+        "votable"
+      ],
+      "severity": "error",
+      "description": "Fails when VOTable XML contains <INFO name='QUERY_STATUS' value='OVERFLOW'/>."
+    },
+    {
+      "id": "votable_query_error",
+      "formats": [
+        "votable"
+      ],
+      "severity": "error",
+      "description": "Fails when VOTable XML contains <INFO name='QUERY_STATUS' value='ERROR'/>."
+    },
+    {
+      "id": "row_count_mismatch",
+      "formats": [
+        "votable",
+        "csv",
+        "tsv",
+        "fits"
+      ],
+      "severity": "error",
+      "description": "Fails when actual parsed row count differs from the --expected-count preflight COUNT(*) value."
+    },
+    {
+      "id": "silent_50_row_cap_suspect",
+      "formats": [
+        "votable",
+        "csv",
+        "tsv"
+      ],
+      "severity": "warn",
+      "description": "Warns when CDS VizieR or ESA Gaia returns exactly 50 rows without expected_count=50."
+    },
+    {
+      "id": "nea_ps_duplicate_planets",
+      "formats": [
+        "votable",
+        "csv",
+        "tsv"
+      ],
+      "severity": "error",
+      "description": "Fails when NASA Exoplanet Archive `ps` downloads contain duplicate `pl_name` rows from missing `WHERE default_flag = 1`."
+    },
+    {
+      "id": "nea_pscomppars_mixed_references",
+      "formats": [
+        "votable",
+        "csv",
+        "tsv"
+      ],
+      "severity": "warn",
+      "description": "Warns that `pscomppars` mixes heterogeneous references per row and is not physically self-consistent."
+    },
+    {
+      "id": "fits_block_alignment_error",
+      "formats": [
+        "fits"
+      ],
+      "severity": "error",
+      "description": "Fails when FITS file byte length is not a multiple of 2880 bytes."
+    },
+    {
+      "id": "fits_byte_size_mismatch",
+      "formats": [
+        "fits"
+      ],
+      "severity": "error",
+      "description": "Fails when FITS file byte length differs from --expected-bytes."
+    },
+    {
+      "id": "fits_datasum_mismatch",
+      "formats": [
+        "fits"
+      ],
+      "severity": "error",
+      "description": "Verifies Seaman 32-bit 1's-complement DATASUM against each HDU's data block."
+    },
+    {
+      "id": "fits_checksum_mismatch",
+      "formats": [
+        "fits"
+      ],
+      "severity": "error",
+      "description": "Verifies Seaman 16-character CHECKSUM across each complete FITS HDU."
+    },
+    {
+      "id": "fits_time_utc_tdb_gap",
+      "formats": [
+        "fits"
+      ],
+      "severity": "warn",
+      "description": "Flags TIMESYS='UTC' and reminds callers of the 69.184 s UTC-to-TDB offset."
+    },
+    {
+      "id": "spoc_nan_flux_normal",
+      "formats": [
+        "fits"
+      ],
+      "severity": "pass",
+      "description": "Explicitly treats SPOC NaN flux cadences as normal operational gaps rather than corruption."
+    },
+    {
+      "id": "spoc_quality_summary",
+      "formats": [
+        "fits"
+      ],
+      "severity": "info",
+      "description": "Decodes TESS SPOC QUALITY bitmask flags across LIGHTCURVE cadences."
+    }
+  ],
+  "cli_examples": [
+    "exocommons validate result.vot --archive nasa-exoplanet-archive --expected-count 5800",
+    "exocommons validate nea_ps.csv --archive nasa-exoplanet-archive --table ps --expected-count 5800",
+    "exocommons validate tess_lc.fits --archive mast-tess --expected-bytes 576000"
+  ]
+}

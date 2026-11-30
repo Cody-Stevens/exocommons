@@ -1,0 +1,441 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "ExoCommons Static Archive Knowledge & Validator API",
+    "version": "0.1.0",
+    "summary": "Zero-proxy static JSON API for vetted astronomical archive rules, recipes, ecosystem graph, tracks, citizen-science programs, and validator specifications.",
+    "description": "Static JSON files exported by `exocommons-archive` for direct consumption by humans, web frontends, and autonomous coding tools without proxying NASA, ESA, STScI, or CDS archive traffic.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "./",
+      "description": "Relative static deployment root (GitHub Pages or local static host)"
+    }
+  ],
+  "paths": {
+    "/llms.txt": {
+      "get": {
+        "operationId": "getLlmsTxt",
+        "summary": "Compact agent-readable briefing of endpoints, pacing, traps, and CLI commands",
+        "responses": {
+          "200": {
+            "description": "Plain-text markdown guide",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/index.json": {
+      "get": {
+        "operationId": "getIndex",
+        "summary": "API discovery manifest and dataset counts",
+        "responses": {
+          "200": {
+            "description": "Static API index",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IndexDocument"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/archives.json": {
+      "get": {
+        "operationId": "getArchives",
+        "summary": "Seven vetted astronomical archives with sourced rate limits, truncation traps, and semantic traps",
+        "responses": {
+          "200": {
+            "description": "Archive registry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArchivesDocument"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/recipes.json": {
+      "get": {
+        "operationId": "getRecipes",
+        "summary": "Copy-pasteable Python, ADQL, and curl recipes tagged by archive and track",
+        "responses": {
+          "200": {
+            "description": "Recipe collection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecipesDocument"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ecosystem.json": {
+      "get": {
+        "operationId": "getEcosystem",
+        "summary": "Typed exoplanet ecosystem graph of missions, archives, libraries, tools, labs, ExEP gaps, and citizen-science programs",
+        "responses": {
+          "200": {
+            "description": "Ecosystem graph",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EcosystemDocument"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tracks.json": {
+      "get": {
+        "operationId": "getTracks",
+        "summary": "Structured onboarding tracks and checklists for beginner, intermediate, and expert users",
+        "responses": {
+          "200": {
+            "description": "Track definitions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TracksDocument"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/programs.json": {
+      "get": {
+        "operationId": "getPrograms",
+        "summary": "Active citizen-science and open-astronomy programs plus lab need submission template",
+        "responses": {
+          "200": {
+            "description": "Programs directory",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProgramsDocument"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/validator-spec.json": {
+      "get": {
+        "operationId": "getValidatorSpec",
+        "summary": "Machine-readable specification of exocommons protocol-level validation checks and constants",
+        "responses": {
+          "200": {
+            "description": "Validator specification",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidatorSpecDocument"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "IndexDocument": {
+        "type": "object",
+        "required": [
+          "schema_version",
+          "package_version",
+          "endpoints",
+          "counts"
+        ],
+        "properties": {
+          "schema_version": {
+            "type": "string"
+          },
+          "package_version": {
+            "type": "string"
+          },
+          "last_updated": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "llms_txt": {
+            "type": "string"
+          },
+          "endpoints": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "counts": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            }
+          }
+        }
+      },
+      "RateLimitEntry": {
+        "type": "object",
+        "required": [
+          "rule",
+          "value",
+          "verification_status",
+          "source_url",
+          "last_verified"
+        ],
+        "properties": {
+          "rule": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          },
+          "verification_status": {
+            "type": "string",
+            "enum": [
+              "official_doc",
+              "community_observed"
+            ]
+          },
+          "source_url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "last_verified": {
+            "type": "string"
+          }
+        }
+      },
+      "ArchiveEntry": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "operator",
+          "protocol",
+          "base_url",
+          "status",
+          "rate_limits",
+          "truncation_traps",
+          "semantic_traps",
+          "time_system",
+          "doi_citation",
+          "mirror_urls"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "operator": {
+            "type": "string"
+          },
+          "protocol": {
+            "type": "string"
+          },
+          "base_url": {
+            "type": "string"
+          },
+          "vosi_availability_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "rate_limits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RateLimitEntry"
+            }
+          },
+          "truncation_traps": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "semantic_traps": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "time_system": {
+            "type": "string"
+          },
+          "doi_citation": {
+            "type": "string"
+          },
+          "mirror_urls": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ArchivesDocument": {
+        "type": "object",
+        "required": [
+          "schema_version",
+          "last_updated",
+          "archives"
+        ],
+        "properties": {
+          "schema_version": {
+            "type": "string"
+          },
+          "last_updated": {
+            "type": "string"
+          },
+          "archives": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArchiveEntry"
+            }
+          }
+        }
+      },
+      "RecipesDocument": {
+        "type": "object",
+        "required": [
+          "schema_version",
+          "recipes"
+        ],
+        "properties": {
+          "schema_version": {
+            "type": "string"
+          },
+          "recipes": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        }
+      },
+      "EcosystemDocument": {
+        "type": "object",
+        "required": [
+          "schema_version",
+          "nodes",
+          "edges"
+        ],
+        "properties": {
+          "schema_version": {
+            "type": "string"
+          },
+          "nodes": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "edges": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        }
+      },
+      "TracksDocument": {
+        "type": "object",
+        "required": [
+          "schema_version",
+          "tracks"
+        ],
+        "properties": {
+          "schema_version": {
+            "type": "string"
+          },
+          "tracks": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        }
+      },
+      "ProgramsDocument": {
+        "type": "object",
+        "required": [
+          "schema_version",
+          "programs",
+          "lab_need_template"
+        ],
+        "properties": {
+          "schema_version": {
+            "type": "string"
+          },
+          "programs": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "lab_need_template": {
+            "type": "object"
+          }
+        }
+      },
+      "ValidatorSpecDocument": {
+        "type": "object",
+        "required": [
+          "schema_version",
+          "supported_formats",
+          "checks"
+        ],
+        "properties": {
+          "schema_version": {
+            "type": "string"
+          },
+          "supported_formats": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        }
+      }
+    }
+  }
+}

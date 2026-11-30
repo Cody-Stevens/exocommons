@@ -1,0 +1,1308 @@
+{
+  "schema_version": "1.0.0",
+  "generated_at": "2026-11-30T17:20:35Z",
+  "environment": {
+    "python": "3.13.16",
+    "numpy": "2.5.5",
+    "mpmath_dps": 50,
+    "optional_adapters": []
+  },
+  "summary": {
+    "total_checks": 12,
+    "passed_gates": 8,
+    "failed_gates": 4,
+    "headline_findings": [
+      {
+        "id": "f32_precision_collapse",
+        "title": "Naive float32 Mandel-Agol fails near contact and terrestrial scales",
+        "metric": "100,961.6 ppm peak error (7/8 regimes failed)",
+        "detail": "Single-precision Mandel-Agol peaks at 100,961.6 ppm in inner_tangency_z_eq_p and produces 49.0 ppm error on a 1.15 ppm terrestrial transit (p=0.001), reproducing the default float32 JAX trap.",
+        "severity": "critical"
+      },
+      {
+        "id": "ma_f64_inner_tangency_pole",
+        "title": "Canonical float64 Mandel-Agol spikes within 1e-12 of z = p",
+        "metric": "12.43 ppm at inner_tangency_z_eq_p vs. 5.00e-06 ppm for GL-64",
+        "detail": "Direct evaluation of (q/a)*Pi in canonical Mandel-Agol (2002) suffers cancellation near abs(z - p) <= 1e-10, whereas cosine-substituted 64-node Gauss-Legendre stays below 0.00001 ppm across all 8 pathological regimes with 0 NaNs.",
+        "severity": "warn"
+      },
+      {
+        "id": "exposure_binning_1800s",
+        "title": "Un-supersampled 1800s cadence distorts high-impact transits by >1000 ppm",
+        "metric": "1024.2 ppm (N=1) -> 1.24 ppm (N=21)",
+        "detail": "For a P=2.5 d, a/R*=7.5, b=0.85 transit, Kipping (2010) midpoint resampling reduces 30-minute exposure distortion monotonically by nearly three orders of magnitude.",
+        "severity": "warn"
+      },
+      {
+        "id": "ldc3_cone_approximation",
+        "title": "Kipping (2016) LDC3 achieves ~98.2% validity and ~94.0% coverage",
+        "metric": "98.18% valid, 93.97% coverage",
+        "detail": "Interior f64 round-trip error stays at 6.61e-14, but the analytic circular cone cap protrudes past c2+c3+c4=1 at all four alpha_h=1 corners (I(0) = -0.00486 < 0) and misses the low-c4 wedge.",
+        "severity": "info"
+      },
+      {
+        "id": "pdcsap_double_crowding",
+        "title": "Double-applying CROWDSAP to PDCSAP inflates planet radii by 8% to 41%",
+        "metric": "+8.47% R_p at CROWDSAP=0.85 (+41.42% at 0.50)",
+        "detail": "SPOC PDCSAP flux already removes aperture crowding; dividing depths by CROWDSAP again biases a 1000 ppm transit to 1176.5 ppm at CROWDSAP=0.85.",
+        "severity": "warn"
+      }
+    ]
+  },
+  "transit_accuracy": {
+    "regimes": [
+      {
+        "id": "center_z0",
+        "label": "Exact center (z = 0)",
+        "p": 0.1,
+        "z_description": "z = 0 and micro-offset neighborhood [0, 1e-12, 1e-8]",
+        "u1": 0.3,
+        "u2": 0.2,
+        "models": [
+          {
+            "name": "mandel_agol_f64",
+            "dtype": "f64",
+            "max_error_ppm": 0.0,
+            "median_error_ppm": 0.0,
+            "nan_count": 0,
+            "eval_us": 1.915,
+            "pass": true
+          },
+          {
+            "name": "mandel_agol_f32",
+            "dtype": "f32",
+            "max_error_ppm": 0.03024,
+            "median_error_ppm": 0.03024,
+            "nan_count": 0,
+            "eval_us": 19.643,
+            "pass": true
+          },
+          {
+            "name": "gauss_legendre_f64",
+            "dtype": "f64",
+            "max_error_ppm": 0.0,
+            "median_error_ppm": 0.0,
+            "nan_count": 0,
+            "eval_us": 9.044,
+            "pass": true
+          }
+        ]
+      },
+      {
+        "id": "inner_tangency_z_eq_p",
+        "label": "Inner tangency singularity (z = p)",
+        "p": 0.1,
+        "z_description": "z = p +/- {0, 1e-12, 1e-10, 1e-8, 1e-7, 1e-5} around elliptic Pi pole",
+        "u1": 0.3,
+        "u2": 0.2,
+        "models": [
+          {
+            "name": "mandel_agol_f64",
+            "dtype": "f64",
+            "max_error_ppm": 12.433175,
+            "median_error_ppm": 0.013482,
+            "nan_count": 0,
+            "eval_us": 2.235,
+            "pass": false
+          },
+          {
+            "name": "mandel_agol_f32",
+            "dtype": "f32",
+            "max_error_ppm": 100961.56463,
+            "median_error_ppm": 38.559323,
+            "nan_count": 0,
+            "eval_us": 26.07,
+            "pass": false
+          },
+          {
+            "name": "gauss_legendre_f64",
+            "dtype": "f64",
+            "max_error_ppm": 0.0,
+            "median_error_ppm": 0.0,
+            "nan_count": 0,
+            "eval_us": 3.729,
+            "pass": true
+          }
+        ]
+      },
+      {
+        "id": "second_third_contact",
+        "label": "2nd/3rd contact (z = 1 - p)",
+        "p": 0.1,
+        "z_description": "z = (1 - p) +/- {0, 1e-10, 1e-7, 1e-6, 1e-4} around k -> 1 singularity",
+        "u1": 0.3,
+        "u2": 0.2,
+        "models": [
+          {
+            "name": "mandel_agol_f64",
+            "dtype": "f64",
+            "max_error_ppm": 1e-06,
+            "median_error_ppm": 0.0,
+            "nan_count": 0,
+            "eval_us": 3.889,
+            "pass": true
+          },
+          {
+            "name": "mandel_agol_f32",
+            "dtype": "f32",
+            "max_error_ppm": 9.33857,
+            "median_error_ppm": 0.264287,
+            "nan_count": 0,
+            "eval_us": 33.753,
+            "pass": false
+          },
+          {
+            "name": "gauss_legendre_f64",
+            "dtype": "f64",
+            "max_error_ppm": 0.0,
+            "median_error_ppm": 0.0,
+            "nan_count": 0,
+            "eval_us": 3.444,
+            "pass": true
+          }
+        ]
+      },
+      {
+        "id": "first_fourth_contact",
+        "label": "1st/4th contact (z = 1 + p)",
+        "p": 0.1,
+        "z_description": "z = (1 + p) +/- {0, 1e-9, 1e-6, 1e-3} limb entry/exit",
+        "u1": 0.3,
+        "u2": 0.2,
+        "models": [
+          {
+            "name": "mandel_agol_f64",
+            "dtype": "f64",
+            "max_error_ppm": 0.0,
+            "median_error_ppm": 0.0,
+            "nan_count": 0,
+            "eval_us": 3.112,
+            "pass": true
+          },
+          {
+            "name": "mandel_agol_f32",
+            "dtype": "f32",
+            "max_error_ppm": 6.616011,
+            "median_error_ppm": 0.0,
+            "nan_count": 0,
+            "eval_us": 12.203,
+            "pass": false
+          },
+          {
+            "name": "gauss_legendre_f64",
+            "dtype": "f64",
+            "max_error_ppm": 0.0,
+            "median_error_ppm": 0.0,
+            "nan_count": 0,
+            "eval_us": 4.546,
+            "pass": true
+          }
+        ]
+      },
+      {
+        "id": "large_companion_p05",
+        "label": "Triple confluence (p = 0.5, z = p = 1 - p)",
+        "p": 0.5,
+        "z_description": "p = 0.5 spanning z = 0, z = 0.5 +/- {0, 1e-10, 1e-7, 1e-5, 1e-4}, and limb",
+        "u1": 0.3,
+        "u2": 0.2,
+        "models": [
+          {
+            "name": "mandel_agol_f64",
+            "dtype": "f64",
+            "max_error_ppm": 2.981554,
+            "median_error_ppm": 1e-06,
+            "nan_count": 0,
+            "eval_us": 3.772,
+            "pass": false
+          },
+          {
+            "name": "mandel_agol_f32",
+            "dtype": "f32",
+            "max_error_ppm": 26.585175,
+            "median_error_ppm": 0.042217,
+            "nan_count": 0,
+            "eval_us": 32.113,
+            "pass": false
+          },
+          {
+            "name": "gauss_legendre_f64",
+            "dtype": "f64",
+            "max_error_ppm": 5e-06,
+            "median_error_ppm": 0.0,
+            "nan_count": 0,
+            "eval_us": 3.192,
+            "pass": true
+          }
+        ]
+      },
+      {
+        "id": "small_terrestrial_p0001",
+        "label": "Small terrestrial planet (p = 0.001)",
+        "p": 0.001,
+        "z_description": "p = 0.001 (~1.15 ppm depth) across center, z = p, disk, and limb",
+        "u1": 0.3,
+        "u2": 0.2,
+        "models": [
+          {
+            "name": "mandel_agol_f64",
+            "dtype": "f64",
+            "max_error_ppm": 3e-06,
+            "median_error_ppm": 0.0,
+            "nan_count": 0,
+            "eval_us": 2.697,
+            "pass": true
+          },
+          {
+            "name": "mandel_agol_f32",
+            "dtype": "f32",
+            "max_error_ppm": 48.956771,
+            "median_error_ppm": 0.15481,
+            "nan_count": 0,
+            "eval_us": 23.595,
+            "pass": false
+          },
+          {
+            "name": "gauss_legendre_f64",
+            "dtype": "f64",
+            "max_error_ppm": 0.0,
+            "median_error_ppm": 0.0,
+            "nan_count": 0,
+            "eval_us": 4.714,
+            "pass": true
+          }
+        ]
+      },
+      {
+        "id": "companion_gt_star_p115",
+        "label": "Companion larger than star (p = 1.15)",
+        "p": 1.15,
+        "z_description": "p = 1.15 eclipsing binary across total eclipse, z = p - 1, z = p, and limb",
+        "u1": 0.3,
+        "u2": 0.2,
+        "models": [
+          {
+            "name": "mandel_agol_f64",
+            "dtype": "f64",
+            "max_error_ppm": 0.025975,
+            "median_error_ppm": 0.0,
+            "nan_count": 0,
+            "eval_us": 5.099,
+            "pass": true
+          },
+          {
+            "name": "mandel_agol_f32",
+            "dtype": "f32",
+            "max_error_ppm": 81939.322916,
+            "median_error_ppm": 2.487779,
+            "nan_count": 0,
+            "eval_us": 30.657,
+            "pass": false
+          },
+          {
+            "name": "gauss_legendre_f64",
+            "dtype": "f64",
+            "max_error_ppm": 0.0,
+            "median_error_ppm": 0.0,
+            "nan_count": 0,
+            "eval_us": 4.383,
+            "pass": true
+          }
+        ]
+      },
+      {
+        "id": "grazing_b095",
+        "label": "Grazing geometry (b = 0.95)",
+        "p": 0.1,
+        "z_description": "Grazing transit chord z = sqrt(0.95^2 + x^2) from z = 0.95 to 1.099",
+        "u1": 0.3,
+        "u2": 0.2,
+        "models": [
+          {
+            "name": "mandel_agol_f64",
+            "dtype": "f64",
+            "max_error_ppm": 0.0,
+            "median_error_ppm": 0.0,
+            "nan_count": 0,
+            "eval_us": 5.881,
+            "pass": true
+          },
+          {
+            "name": "mandel_agol_f32",
+            "dtype": "f32",
+            "max_error_ppm": 1.010369,
+            "median_error_ppm": 0.143156,
+            "nan_count": 0,
+            "eval_us": 40.767,
+            "pass": false
+          },
+          {
+            "name": "gauss_legendre_f64",
+            "dtype": "f64",
+            "max_error_ppm": 0.0,
+            "median_error_ppm": 0.0,
+            "nan_count": 0,
+            "eval_us": 3.8,
+            "pass": true
+          }
+        ]
+      }
+    ],
+    "z_profile": [
+      {
+        "z": 0.0,
+        "oracle_flux": 0.988470226088,
+        "ma_f64_err_ppm": 0.0,
+        "ma_f32_err_ppm": 0.03024,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 1e-06,
+        "oracle_flux": 0.988470226088,
+        "ma_f64_err_ppm": 0.0,
+        "ma_f32_err_ppm": 0.03024,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 0.028048780487804882,
+        "oracle_flux": 0.988471604389,
+        "ma_f64_err_ppm": 0.0,
+        "ma_f32_err_ppm": 0.036758,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 0.05,
+        "oracle_flux": 0.988474610337,
+        "ma_f64_err_ppm": 0.0,
+        "ma_f32_err_ppm": 0.11634,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 0.056097560975609764,
+        "oracle_flux": 0.988475746977,
+        "ma_f64_err_ppm": 0.0,
+        "ma_f32_err_ppm": 0.052583,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 0.08414634146341465,
+        "oracle_flux": 0.988482677004,
+        "ma_f64_err_ppm": 0.0,
+        "ma_f32_err_ppm": 0.02291,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 0.095,
+        "oracle_flux": 0.988486114402,
+        "ma_f64_err_ppm": 0.0,
+        "ma_f32_err_ppm": 0.003238,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 0.099,
+        "oracle_flux": 0.988487488464,
+        "ma_f64_err_ppm": 0.0,
+        "ma_f32_err_ppm": 0.065998,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 0.09999000000000001,
+        "oracle_flux": 0.988487837493,
+        "ma_f64_err_ppm": 0.0,
+        "ma_f32_err_ppm": 113.727868,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 0.0999999,
+        "oracle_flux": 0.988487841001,
+        "ma_f64_err_ppm": 0.000112,
+        "ma_f32_err_ppm": 7211.683878,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 0.09999999000000001,
+        "oracle_flux": 0.988487841033,
+        "ma_f64_err_ppm": 0.013502,
+        "ma_f32_err_ppm": 67307.709313,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 0.09999999990000001,
+        "oracle_flux": 0.988487841037,
+        "ma_f64_err_ppm": 0.038533,
+        "ma_f32_err_ppm": 0.001338,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 0.099999999999,
+        "oracle_flux": 0.988487841037,
+        "ma_f64_err_ppm": 2.486521,
+        "ma_f32_err_ppm": 0.001338,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 0.1,
+        "oracle_flux": 0.988487841037,
+        "ma_f64_err_ppm": 0.0,
+        "ma_f32_err_ppm": 0.001338,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 0.10000000000100001,
+        "oracle_flux": 0.988487841037,
+        "ma_f64_err_ppm": 12.433175,
+        "ma_f32_err_ppm": 0.001338,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 0.1000000001,
+        "oracle_flux": 0.988487841037,
+        "ma_f64_err_ppm": 0.015181,
+        "ma_f32_err_ppm": 0.001338,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 0.10000001,
+        "oracle_flux": 0.98848784104,
+        "ma_f64_err_ppm": 0.013482,
+        "ma_f32_err_ppm": 100961.56463,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 0.10000010000000001,
+        "oracle_flux": 0.988487841072,
+        "ma_f64_err_ppm": 0.000116,
+        "ma_f32_err_ppm": 10355.113563,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 0.10001,
+        "oracle_flux": 0.988487844581,
+        "ma_f64_err_ppm": 0.0,
+        "ma_f32_err_ppm": 38.559323,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 0.101,
+        "oracle_flux": 0.988488197237,
+        "ma_f64_err_ppm": 0.0,
+        "ma_f32_err_ppm": 0.655741,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 0.10500000000000001,
+        "oracle_flux": 0.988489658367,
+        "ma_f64_err_ppm": 0.0,
+        "ma_f32_err_ppm": 0.029076,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 0.11219512195121953,
+        "oracle_flux": 0.988492433371,
+        "ma_f64_err_ppm": 0.0,
+        "ma_f32_err_ppm": 0.004115,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 0.1402439024390244,
+        "oracle_flux": 0.988505071211,
+        "ma_f64_err_ppm": 0.0,
+        "ma_f32_err_ppm": 0.00577,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 0.1682926829268293,
+        "oracle_flux": 0.988520662583,
+        "ma_f64_err_ppm": 0.0,
+        "ma_f32_err_ppm": 0.04033,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 0.19634146341463418,
+        "oracle_flux": 0.988539297402,
+        "ma_f64_err_ppm": 0.0,
+        "ma_f32_err_ppm": 0.018895,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 0.22439024390243906,
+        "oracle_flux": 0.988561084629,
+        "ma_f64_err_ppm": 0.0,
+        "ma_f32_err_ppm": 0.068783,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 0.25243902439024396,
+        "oracle_flux": 0.988586153766,
+        "ma_f64_err_ppm": 0.0,
+        "ma_f32_err_ppm": 0.033597,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 0.2804878048780488,
+        "oracle_flux": 0.988614656696,
+        "ma_f64_err_ppm": 0.0,
+        "ma_f32_err_ppm": 0.037918,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 0.3085365853658537,
+        "oracle_flux": 0.988646769951,
+        "ma_f64_err_ppm": 0.0,
+        "ma_f32_err_ppm": 0.02427,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 0.3365853658536586,
+        "oracle_flux": 0.988682697476,
+        "ma_f64_err_ppm": 0.0,
+        "ma_f32_err_ppm": 0.010193,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 0.36463414634146346,
+        "oracle_flux": 0.988722674009,
+        "ma_f64_err_ppm": 0.0,
+        "ma_f32_err_ppm": 0.00799,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 0.39268292682926836,
+        "oracle_flux": 0.98876696923,
+        "ma_f64_err_ppm": 0.0,
+        "ma_f32_err_ppm": 0.000979,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 0.4207317073170732,
+        "oracle_flux": 0.988815892858,
+        "ma_f64_err_ppm": 0.0,
+        "ma_f32_err_ppm": 0.010806,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 0.4487804878048781,
+        "oracle_flux": 0.988869800977,
+        "ma_f64_err_ppm": 0.0,
+        "ma_f32_err_ppm": 0.014715,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 0.476829268292683,
+        "oracle_flux": 0.988929103928,
+        "ma_f64_err_ppm": 0.0,
+        "ma_f32_err_ppm": 0.011044,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 0.5,
+        "oracle_flux": 0.988982497303,
+        "ma_f64_err_ppm": 0.0,
+        "ma_f32_err_ppm": 0.060947,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 0.5048780487804879,
+        "oracle_flux": 0.988994276259,
+        "ma_f64_err_ppm": 0.0,
+        "ma_f32_err_ppm": 0.024107,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 0.5329268292682927,
+        "oracle_flux": 0.989065869427,
+        "ma_f64_err_ppm": 0.0,
+        "ma_f32_err_ppm": 0.043488,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 0.5609756097560976,
+        "oracle_flux": 0.989144528209,
+        "ma_f64_err_ppm": 0.0,
+        "ma_f32_err_ppm": 0.024139,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 0.5890243902439025,
+        "oracle_flux": 0.989231012263,
+        "ma_f64_err_ppm": 0.0,
+        "ma_f32_err_ppm": 0.021853,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 0.6170731707317074,
+        "oracle_flux": 0.989326224955,
+        "ma_f64_err_ppm": 0.0,
+        "ma_f32_err_ppm": 0.013678,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 0.6451219512195123,
+        "oracle_flux": 0.989431252759,
+        "ma_f64_err_ppm": 0.0,
+        "ma_f32_err_ppm": 0.009258,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 0.6731707317073172,
+        "oracle_flux": 0.989547420472,
+        "ma_f64_err_ppm": 0.0,
+        "ma_f32_err_ppm": 0.108212,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 0.701219512195122,
+        "oracle_flux": 0.98967637099,
+        "ma_f64_err_ppm": 0.0,
+        "ma_f32_err_ppm": 0.014674,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 0.7292682926829269,
+        "oracle_flux": 0.989820184947,
+        "ma_f64_err_ppm": 0.0,
+        "ma_f32_err_ppm": 0.062228,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 0.7573170731707318,
+        "oracle_flux": 0.989981568721,
+        "ma_f64_err_ppm": 0.0,
+        "ma_f32_err_ppm": 0.022981,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 0.7853658536585367,
+        "oracle_flux": 0.990164168348,
+        "ma_f64_err_ppm": 0.0,
+        "ma_f32_err_ppm": 0.007619,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 0.8134146341463416,
+        "oracle_flux": 0.990373138779,
+        "ma_f64_err_ppm": 0.0,
+        "ma_f32_err_ppm": 0.004166,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 0.8414634146341464,
+        "oracle_flux": 0.990616309118,
+        "ma_f64_err_ppm": 0.0,
+        "ma_f32_err_ppm": 0.047159,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 0.8695121951219513,
+        "oracle_flux": 0.990907102486,
+        "ma_f64_err_ppm": 0.0,
+        "ma_f32_err_ppm": 0.089069,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 0.895,
+        "oracle_flux": 0.991237442202,
+        "ma_f64_err_ppm": 0.0,
+        "ma_f32_err_ppm": 0.019365,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 0.8975609756097562,
+        "oracle_flux": 0.99127640692,
+        "ma_f64_err_ppm": 0.0,
+        "ma_f32_err_ppm": 0.083125,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 0.899,
+        "oracle_flux": 0.991299072665,
+        "ma_f64_err_ppm": 0.0,
+        "ma_f32_err_ppm": 0.15871,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 0.8999900000000001,
+        "oracle_flux": 0.991315084363,
+        "ma_f64_err_ppm": 0.0,
+        "ma_f32_err_ppm": 0.042056,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 0.8999999000000001,
+        "oracle_flux": 0.991315246817,
+        "ma_f64_err_ppm": 0.0,
+        "ma_f32_err_ppm": 0.296835,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 0.8999999999,
+        "oracle_flux": 0.991315248457,
+        "ma_f64_err_ppm": 0.0,
+        "ma_f32_err_ppm": 0.002828,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 0.9,
+        "oracle_flux": 0.991315248458,
+        "ma_f64_err_ppm": 0.0,
+        "ma_f32_err_ppm": 0.00283,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 0.9000000001,
+        "oracle_flux": 0.99131524846,
+        "ma_f64_err_ppm": 1e-06,
+        "ma_f32_err_ppm": 0.002832,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 0.9000001,
+        "oracle_flux": 0.991315250103,
+        "ma_f64_err_ppm": 0.0,
+        "ma_f32_err_ppm": 7.028873,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 0.90001,
+        "oracle_flux": 0.99131541629,
+        "ma_f64_err_ppm": 0.0,
+        "ma_f32_err_ppm": 0.604198,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 0.901,
+        "oracle_flux": 0.99133554393,
+        "ma_f64_err_ppm": 0.0,
+        "ma_f32_err_ppm": 0.146092,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 0.905,
+        "oracle_flux": 0.991441982451,
+        "ma_f64_err_ppm": 0.0,
+        "ma_f32_err_ppm": 0.196162,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 0.9256097560975611,
+        "oracle_flux": 0.992249857359,
+        "ma_f64_err_ppm": 0.0,
+        "ma_f32_err_ppm": 0.070505,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 0.95,
+        "oracle_flux": 0.993469669629,
+        "ma_f64_err_ppm": 0.0,
+        "ma_f32_err_ppm": 0.224303,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 0.953658536585366,
+        "oracle_flux": 0.993665353503,
+        "ma_f64_err_ppm": 0.0,
+        "ma_f32_err_ppm": 0.043664,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 0.9817073170731708,
+        "oracle_flux": 0.995207643341,
+        "ma_f64_err_ppm": 0.0,
+        "ma_f32_err_ppm": 0.083615,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 1.0,
+        "oracle_flux": 0.996209669818,
+        "ma_f64_err_ppm": 0.0,
+        "ma_f32_err_ppm": 0.107993,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 1.0097560975609758,
+        "oracle_flux": 0.99672886684,
+        "ma_f64_err_ppm": 0.0,
+        "ma_f32_err_ppm": 0.148559,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 1.0378048780487807,
+        "oracle_flux": 0.998112464979,
+        "ma_f64_err_ppm": 0.0,
+        "ma_f32_err_ppm": 0.084475,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 1.05,
+        "oracle_flux": 0.998642232897,
+        "ma_f64_err_ppm": 0.0,
+        "ma_f32_err_ppm": 0.324728,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 1.0658536585365854,
+        "oracle_flux": 0.999241254736,
+        "ma_f64_err_ppm": 0.0,
+        "ma_f32_err_ppm": 0.216554,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 1.0939024390243903,
+        "oracle_flux": 0.999946268844,
+        "ma_f64_err_ppm": 0.0,
+        "ma_f32_err_ppm": 0.091838,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 1.0950000000000002,
+        "oracle_flux": 0.999960349904,
+        "ma_f64_err_ppm": 0.0,
+        "ma_f32_err_ppm": 0.404225,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 1.0990000000000002,
+        "oracle_flux": 0.999996581928,
+        "ma_f64_err_ppm": 0.0,
+        "ma_f32_err_ppm": 1.2127,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 1.09999,
+        "oracle_flux": 0.999999996686,
+        "ma_f64_err_ppm": 0.0,
+        "ma_f32_err_ppm": 11.381173,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 1.0999999,
+        "oracle_flux": 0.999999999997,
+        "ma_f64_err_ppm": 0.0,
+        "ma_f32_err_ppm": 4.053119,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 1.099999999,
+        "oracle_flux": 1.0,
+        "ma_f64_err_ppm": 0.0,
+        "ma_f32_err_ppm": 0.0,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 1.1,
+        "oracle_flux": 1.0,
+        "ma_f64_err_ppm": 0.0,
+        "ma_f32_err_ppm": 0.0,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 1.1000000010000002,
+        "oracle_flux": 1.0,
+        "ma_f64_err_ppm": 0.0,
+        "ma_f32_err_ppm": 0.0,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 1.1000100000000002,
+        "oracle_flux": 1.0,
+        "ma_f64_err_ppm": 0.0,
+        "ma_f32_err_ppm": 0.0,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 1.101,
+        "oracle_flux": 1.0,
+        "ma_f64_err_ppm": 0.0,
+        "ma_f32_err_ppm": 0.0,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 1.105,
+        "oracle_flux": 1.0,
+        "ma_f64_err_ppm": 0.0,
+        "ma_f32_err_ppm": 0.0,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 1.1219512195121952,
+        "oracle_flux": 1.0,
+        "ma_f64_err_ppm": 0.0,
+        "ma_f32_err_ppm": 0.0,
+        "gl_f64_err_ppm": 0.0
+      },
+      {
+        "z": 1.1500000000000001,
+        "oracle_flux": 1.0,
+        "ma_f64_err_ppm": 0.0,
+        "ma_f32_err_ppm": 0.0,
+        "gl_f64_err_ppm": 0.0
+      }
+    ]
+  },
+  "exposure_integration": {
+    "cadences_sec": [
+      20,
+      120,
+      200,
+      600,
+      1800
+    ],
+    "rows": [
+      {
+        "cadence_sec": 20,
+        "supersample_n": 1,
+        "max_error_ppm": 1.094,
+        "ingress_distortion_ppm": 1.094,
+        "impact_param": 0.85
+      },
+      {
+        "cadence_sec": 20,
+        "supersample_n": 3,
+        "max_error_ppm": 0.102,
+        "ingress_distortion_ppm": 0.102,
+        "impact_param": 0.85
+      },
+      {
+        "cadence_sec": 20,
+        "supersample_n": 5,
+        "max_error_ppm": 0.0347,
+        "ingress_distortion_ppm": 0.0347,
+        "impact_param": 0.85
+      },
+      {
+        "cadence_sec": 20,
+        "supersample_n": 7,
+        "max_error_ppm": 0.0171,
+        "ingress_distortion_ppm": 0.0171,
+        "impact_param": 0.85
+      },
+      {
+        "cadence_sec": 20,
+        "supersample_n": 11,
+        "max_error_ppm": 0.0067,
+        "ingress_distortion_ppm": 0.0067,
+        "impact_param": 0.85
+      },
+      {
+        "cadence_sec": 20,
+        "supersample_n": 21,
+        "max_error_ppm": 0.0018,
+        "ingress_distortion_ppm": 0.0018,
+        "impact_param": 0.85
+      },
+      {
+        "cadence_sec": 120,
+        "supersample_n": 1,
+        "max_error_ppm": 18.4469,
+        "ingress_distortion_ppm": 18.4469,
+        "impact_param": 0.85
+      },
+      {
+        "cadence_sec": 120,
+        "supersample_n": 3,
+        "max_error_ppm": 1.8846,
+        "ingress_distortion_ppm": 1.8846,
+        "impact_param": 0.85
+      },
+      {
+        "cadence_sec": 120,
+        "supersample_n": 5,
+        "max_error_ppm": 0.7134,
+        "ingress_distortion_ppm": 0.7134,
+        "impact_param": 0.85
+      },
+      {
+        "cadence_sec": 120,
+        "supersample_n": 7,
+        "max_error_ppm": 0.2939,
+        "ingress_distortion_ppm": 0.2939,
+        "impact_param": 0.85
+      },
+      {
+        "cadence_sec": 120,
+        "supersample_n": 11,
+        "max_error_ppm": 0.1211,
+        "ingress_distortion_ppm": 0.1211,
+        "impact_param": 0.85
+      },
+      {
+        "cadence_sec": 120,
+        "supersample_n": 21,
+        "max_error_ppm": 0.0306,
+        "ingress_distortion_ppm": 0.0306,
+        "impact_param": 0.85
+      },
+      {
+        "cadence_sec": 200,
+        "supersample_n": 1,
+        "max_error_ppm": 40.9266,
+        "ingress_distortion_ppm": 40.9266,
+        "impact_param": 0.85
+      },
+      {
+        "cadence_sec": 200,
+        "supersample_n": 3,
+        "max_error_ppm": 4.0832,
+        "ingress_distortion_ppm": 4.0832,
+        "impact_param": 0.85
+      },
+      {
+        "cadence_sec": 200,
+        "supersample_n": 5,
+        "max_error_ppm": 1.319,
+        "ingress_distortion_ppm": 1.319,
+        "impact_param": 0.85
+      },
+      {
+        "cadence_sec": 200,
+        "supersample_n": 7,
+        "max_error_ppm": 0.7024,
+        "ingress_distortion_ppm": 0.7024,
+        "impact_param": 0.85
+      },
+      {
+        "cadence_sec": 200,
+        "supersample_n": 11,
+        "max_error_ppm": 0.2993,
+        "ingress_distortion_ppm": 0.2993,
+        "impact_param": 0.85
+      },
+      {
+        "cadence_sec": 200,
+        "supersample_n": 21,
+        "max_error_ppm": 0.0722,
+        "ingress_distortion_ppm": 0.0722,
+        "impact_param": 0.85
+      },
+      {
+        "cadence_sec": 600,
+        "supersample_n": 1,
+        "max_error_ppm": 219.5004,
+        "ingress_distortion_ppm": 219.5004,
+        "impact_param": 0.85
+      },
+      {
+        "cadence_sec": 600,
+        "supersample_n": 3,
+        "max_error_ppm": 20.9676,
+        "ingress_distortion_ppm": 20.9676,
+        "impact_param": 0.85
+      },
+      {
+        "cadence_sec": 600,
+        "supersample_n": 5,
+        "max_error_ppm": 7.1702,
+        "ingress_distortion_ppm": 7.1702,
+        "impact_param": 0.85
+      },
+      {
+        "cadence_sec": 600,
+        "supersample_n": 7,
+        "max_error_ppm": 3.5509,
+        "ingress_distortion_ppm": 3.5509,
+        "impact_param": 0.85
+      },
+      {
+        "cadence_sec": 600,
+        "supersample_n": 11,
+        "max_error_ppm": 1.3518,
+        "ingress_distortion_ppm": 1.3518,
+        "impact_param": 0.85
+      },
+      {
+        "cadence_sec": 600,
+        "supersample_n": 21,
+        "max_error_ppm": 0.3769,
+        "ingress_distortion_ppm": 0.3769,
+        "impact_param": 0.85
+      },
+      {
+        "cadence_sec": 1800,
+        "supersample_n": 1,
+        "max_error_ppm": 1024.1586,
+        "ingress_distortion_ppm": 1024.1586,
+        "impact_param": 0.85
+      },
+      {
+        "cadence_sec": 1800,
+        "supersample_n": 3,
+        "max_error_ppm": 79.7364,
+        "ingress_distortion_ppm": 79.7364,
+        "impact_param": 0.85
+      },
+      {
+        "cadence_sec": 1800,
+        "supersample_n": 5,
+        "max_error_ppm": 26.1084,
+        "ingress_distortion_ppm": 26.1084,
+        "impact_param": 0.85
+      },
+      {
+        "cadence_sec": 1800,
+        "supersample_n": 7,
+        "max_error_ppm": 12.5538,
+        "ingress_distortion_ppm": 12.5538,
+        "impact_param": 0.85
+      },
+      {
+        "cadence_sec": 1800,
+        "supersample_n": 11,
+        "max_error_ppm": 4.8203,
+        "ingress_distortion_ppm": 4.8203,
+        "impact_param": 0.85
+      },
+      {
+        "cadence_sec": 1800,
+        "supersample_n": 21,
+        "max_error_ppm": 1.2372,
+        "ingress_distortion_ppm": 1.2372,
+        "impact_param": 0.85
+      }
+    ]
+  },
+  "ldc3_audit": {
+    "law_citation": "Sing (2009) 3-parameter law; Kipping (2016, MNRAS 455, 1680) unit-cube reparametrization",
+    "sample_count": 10000,
+    "roundtrip_f64_max_err": 6.605827e-14,
+    "roundtrip_f32_max_err": 1.019239e-05,
+    "physical_validity_pass_rate": 0.9818,
+    "coverage_in_unit_cube_rate": 0.939664,
+    "uniformity_ks_stats": {
+      "c2": 0.015464,
+      "c3": 0.02914,
+      "c4": 0.03984
+    },
+    "boundary_checks": [
+      {
+        "corner": "(0,0,0)",
+        "c2": 0.0,
+        "c3": 0.0,
+        "c4": 0.0,
+        "valid": true,
+        "note": "Cone apex (uniform disk I(mu)=1); physically valid, but inverse map divides by zero (non-invertible degeneracy)."
+      },
+      {
+        "corner": "(0,0,1)",
+        "c2": 0.0,
+        "c3": 0.0,
+        "c4": 0.0,
+        "valid": true,
+        "note": "Cone apex (uniform disk I(mu)=1); physically valid, but inverse map divides by zero (non-invertible degeneracy)."
+      },
+      {
+        "corner": "(0,1,0)",
+        "c2": 0.0,
+        "c3": 0.0,
+        "c4": 0.0,
+        "valid": true,
+        "note": "Cone apex (uniform disk I(mu)=1); physically valid, but inverse map divides by zero (non-invertible degeneracy)."
+      },
+      {
+        "corner": "(0,1,1)",
+        "c2": 0.0,
+        "c3": 0.0,
+        "c4": 0.0,
+        "valid": true,
+        "note": "Cone apex (uniform disk I(mu)=1); physically valid, but inverse map divides by zero (non-invertible degeneracy)."
+      },
+      {
+        "corner": "(1,0,0)",
+        "c2": 4.500842,
+        "c3": -7.996825,
+        "c4": 4.500842,
+        "valid": false,
+        "note": "Cone axis cap protrudes past c2+c3+c4=1 (min I=-0.00486 < 0 at mu=0); alpha_t is also azimuthally degenerate at alpha_r=0."
+      },
+      {
+        "corner": "(1,0,1)",
+        "c2": 4.500842,
+        "c3": -7.996825,
+        "c4": 4.500842,
+        "valid": false,
+        "note": "Cone axis cap protrudes past c2+c3+c4=1 (min I=-0.00486 < 0 at mu=0); alpha_t is also azimuthally degenerate at alpha_r=0."
+      },
+      {
+        "corner": "(1,1,0)",
+        "c2": 3.000842,
+        "c3": -7.996825,
+        "c4": 6.000842,
+        "valid": false,
+        "note": "Cone base rim (base rim at alpha_t=0); min I=-0.00486, min dI/dmu=0.00367, inverse finite=True."
+      },
+      {
+        "corner": "(1,1,1)",
+        "c2": 3.000842,
+        "c3": -7.996825,
+        "c4": 6.000842,
+        "valid": false,
+        "note": "Cone base rim (periodic wrap alpha_t=1 equals alpha_t=0); min I=-0.00486, min dI/dmu=0.00367, inverse finite=True."
+      }
+    ]
+  },
+  "vetting_diagnostics": {
+    "crowding_double_correction": [
+      {
+        "crowdsap": 0.5,
+        "true_depth_ppm": 1000.0,
+        "double_corrected_depth_ppm": 2000.0,
+        "radius_bias_pct": 41.42
+      },
+      {
+        "crowdsap": 0.7,
+        "true_depth_ppm": 1000.0,
+        "double_corrected_depth_ppm": 1428.6,
+        "radius_bias_pct": 19.52
+      },
+      {
+        "crowdsap": 0.85,
+        "true_depth_ppm": 1000.0,
+        "double_corrected_depth_ppm": 1176.5,
+        "radius_bias_pct": 8.47
+      },
+      {
+        "crowdsap": 0.92,
+        "true_depth_ppm": 1000.0,
+        "double_corrected_depth_ppm": 1087.0,
+        "radius_bias_pct": 4.26
+      },
+      {
+        "crowdsap": 0.98,
+        "true_depth_ppm": 1000.0,
+        "double_corrected_depth_ppm": 1020.4,
+        "radius_bias_pct": 1.02
+      }
+    ],
+    "checks": [
+      {
+        "id": "spoc_nan_gap_handling",
+        "name": "SPOC NaN cadence gap preservation",
+        "status": "pass",
+        "summary": "Preserved 1147 normal SPOC NaN cadences (5.81% of 19728) without false corruption alerts or zero-fill bias."
+      },
+      {
+        "id": "spoc_momentum_dump_recovery",
+        "name": "Momentum-dump QUALITY mask & 250 ppm transit recovery",
+        "status": "pass",
+        "summary": "Masking 63 QUALITY=32 desaturation cadences reduced OOT RMS from 127.5 to 115.5 ppm; recovered 230.6 +/- 13.3 ppm (injected 250.0 ppm, SNR=17.3)."
+      },
+      {
+        "id": "pdcsap_crowding_double_correction",
+        "name": "PDCSAP CROWDSAP double-correction bias audit",
+        "status": "warn",
+        "summary": "Re-applying CROWDSAP to already-corrected PDCSAP flux inflates a 1000 ppm transit to 1176.5 ppm (+8.47% R_p) at CROWDSAP=0.85 and 2000.0 ppm (+41.42% R_p) at CROWDSAP=0.50."
+      },
+      {
+        "id": "neb_dilution_sensitivity",
+        "name": "Nearby eclipsing binary (NEB) aperture dilution bound",
+        "status": "pass",
+        "summary": "A 50% intrinsic EB at Delta_m=6.5 inside the TESS aperture dilutes to 1252.8 ppm; companions up to Delta_m=8.25 mag can mimic a 250 ppm planetary transit."
+      },
+      {
+        "id": "trilegal_unreachable_fallback",
+        "name": "TRILEGAL-unreachable graceful fallback",
+        "status": "pass",
+        "summary": "Simulated Padova TRILEGAL timeout caught cleanly with zero crash; fell back to galactic_latitude_fallback_prior (0.949 stars/arcmin^2) with degraded flag."
+      }
+    ]
+  }
+}

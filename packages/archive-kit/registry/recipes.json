@@ -1,0 +1,202 @@
+{
+  "schema_version": "1.0.0",
+  "recipes": [
+    {
+      "id": "nea-ps-default-confirmed",
+      "title": "Fetch confirmed planets from NASA Exoplanet Archive `ps` with default_flag = 1",
+      "archive_id": "nasa-exoplanet-archive",
+      "track": "beginner",
+      "language": "python",
+      "summary": "Runs a COUNT(*) preflight check, downloads one canonical solution per confirmed planet from `ps` with `default_flag = 1`, and saves CSV for local validation.",
+      "code": "import urllib.parse\nimport urllib.request\nfrom pathlib import Path\n\nBASE = 'https://exoplanetarchive.ipac.caltech.edu/TAP/sync'\nWHERE = 'default_flag = 1 AND pl_orbper IS NOT NULL AND pl_rade IS NOT NULL'\n\ndef tap_get(adql: str, fmt: str = 'csv') -> bytes:\n    params = urllib.parse.urlencode({'query': adql, 'format': fmt})\n    with urllib.request.urlopen(f'{BASE}?{params}', timeout=90) as resp:\n        return resp.read()\n\ncount_csv = tap_get(f'SELECT COUNT(*) AS n FROM ps WHERE {WHERE}', 'csv').decode()\nexpected_count = int(count_csv.strip().splitlines()[-1])\nprint(f'Expected rows: {expected_count}')\n\nquery = (\n    'SELECT pl_name, hostname, default_flag, pl_orbper, pl_rade, '\n    'pl_tranmid, pl_tranmid_systemref, sy_dist, pl_refname '\n    f'FROM ps WHERE {WHERE} ORDER BY pl_name'\n)\nPath('nea_ps_default.csv').write_bytes(tap_get(query, 'csv'))",
+      "pacing_notes": "Use one combined query instead of per-planet loops. Pace repeated TAP requests at <= 1.5 req/s with exponential backoff on HTTP 429/502/503/504.",
+      "validation_command": "exocommons validate nea_ps_default.csv --archive nasa-exoplanet-archive --table ps --expected-count <N>",
+      "citations": [
+        "NASA Exoplanet Archive Planetary Systems Table (ps), DOI: 10.26133/NEA12"
+      ]
+    },
+    {
+      "id": "nea-pscomppars-overview",
+      "title": "Exploratory population query on `pscomppars` with explicit reference provenance",
+      "archive_id": "nasa-exoplanet-archive",
+      "track": "intermediate",
+      "language": "adql",
+      "summary": "Queries one-row-per-planet composite parameters alongside per-parameter reference columns so mixed-paper non-self-consistency remains visible.",
+      "code": "SELECT\n    pl_name,\n    hostname,\n    pl_orbper,\n    pl_rade,\n    pl_radjreflink,\n    pl_bmasse,\n    pl_bmassjreflink,\n    pl_dens,\n    st_teff,\n    st_rad,\n    sy_vmag\nFROM pscomppars\nWHERE pl_rade IS NOT NULL\n  AND pl_bmasse IS NOT NULL\nORDER BY pl_name",
+      "pacing_notes": "Select only the columns you need rather than `SELECT *`. Do not use `pscomppars` for physically self-consistent interior or density fits because parameters in one row can come from different papers.",
+      "validation_command": "exocommons validate nea_pscomppars.csv --archive nasa-exoplanet-archive --table pscomppars --expected-count <N>",
+      "citations": [
+        "NASA Exoplanet Archive Planetary Systems Composite Parameters (pscomppars), DOI: 10.26133/NEA13"
+      ]
+    },
+    {
+      "id": "nea-tap-keyrange-paginate",
+      "title": "Deterministic key-range pagination on NASA Exoplanet Archive TAP",
+      "archive_id": "nasa-exoplanet-archive",
+      "track": "expert",
+      "language": "python",
+      "summary": "Pages through `ps` deterministically using `ORDER BY pl_name` and key-range bounds (`pl_name > last_key`), verifying exact row completeness against a `COUNT(*)` preflight query.",
+      "code": "import csv\nimport io\nimport urllib.parse\nimport urllib.request\nfrom exocommons_archive.pacing import ArchivePacer, build_count_query, build_keyrange_query\n\nBASE = 'https://exoplanetarchive.ipac.caltech.edu/TAP/sync'\npacer = ArchivePacer('nasa-exoplanet-archive')\nwhere = 'default_flag = 1'\n\ndef fetch_csv(adql: str) -> list[dict[str, str]]:\n    def _call() -> bytes:\n        qs = urllib.parse.urlencode({'query': adql, 'format': 'csv'})\n        with urllib.request.urlopen(f'{BASE}?{qs}', timeout=90) as r:\n            return r.read()\n    raw = pacer.execute_with_retry(_call).decode('utf-8')\n    return list(csv.DictReader(io.StringIO(raw)))\n\ncount_rows = fetch_csv(build_count_query('ps', where=where))\nexpected = int(next(iter(count_rows[0].values())))\n\nall_rows: list[dict[str, str]] = []\nlast_key = None\nwhile True:\n    adql = build_keyrange_query(\n        table='ps',\n        columns=['pl_name', 'hostname', 'default_flag', 'pl_orbper', 'pl_rade'],\n        key_column='pl_name',\n        last_key=last_key,\n        page_size=2000,\n        where=where,\n        quote_key=True,\n    )\n    batch = fetch_csv(adql)\n    if not batch:\n        break\n    all_rows.extend(batch)\n    last_key = batch[-1]['pl_name']\n    if len(batch) < 2000:\n        break\n\nassert len(all_rows) == expected, f'Row mismatch: {len(all_rows)} != {expected}'",
+      "pacing_notes": "Key-range pagination (`key > last_key ORDER BY key`) avoids `OFFSET` drift and keeps each synchronous page safely under server limits. Always verify `len(all_rows) == expected`.",
+      "validation_command": "exocommons validate nea_full_ps.csv --archive nasa-exoplanet-archive --table ps --expected-count <N>",
+      "citations": [
+        "NASA Exoplanet Archive Planetary Systems Table (ps), DOI: 10.26133/NEA12"
+      ]
+    },
+    {
+      "id": "mast-tess-spoc-lightcurve",
+      "title": "Download and inspect a TESS SPOC light curve with QUALITY filtering",
+      "archive_id": "mast-tess",
+      "track": "beginner",
+      "language": "python",
+      "summary": "Downloads a TESS SPOC 2-minute light curve FITS file, treats NaN flux cadences as normal operational gaps, preserves PDCSAP_FLUX without re-applying CROWDSAP, and converts BTJD to full BJD_TDB.",
+      "code": "import numpy as np\nimport lightkurve as lk\n\nsearch = lk.search_lightcurve('TIC 261136679', mission='TESS', author='SPOC', exptime=120)\nlc = search[0].download(download_dir='./mast_cache', quality_bitmask='default')\n\n# NaN cadences are expected during momentum dumps and Earth points.\nfinite = np.isfinite(lc.flux.value) & np.isfinite(lc.time.value)\nclean_lc = lc[finite]\n\n# Convert BTJD to full BJD_TDB using FITS header keywords.\nbjd_tdb = clean_lc.time.value + 2457000.0\nprint(f'Clean cadences: {len(clean_lc)} / {len(lc)}, first BJD_TDB={bjd_tdb[0]:.6f}')",
+      "pacing_notes": "Cache downloads locally in `download_dir` so reruns never re-hit MAST. Do not apply `CROWDSAP` to `PDCSAP_FLUX` because SPOC already applied crowding correction.",
+      "validation_command": "exocommons validate ./mast_cache/mastDownload/TESS/*/*_lc.fits --archive mast-tess",
+      "citations": [
+        "MAST TESS Light Curves, DOI: 10.17909/t9-nmc8-f686"
+      ]
+    },
+    {
+      "id": "mast-tesscut-aws-cloud",
+      "title": "Fetch TESS FFI cutouts directly from AWS S3 via Tesscut cloud mode",
+      "archive_id": "mast-tess",
+      "track": "intermediate",
+      "language": "python",
+      "summary": "Routes TESScut FFI cutout reads through public AWS S3 buckets instead of STScI on-premise servers, then saves a target pixel FITS file for header and checksum validation.",
+      "code": "from astroquery.mast import Observations, Tesscut\n\n# Route public TESS data reads through the AWS Open Data S3 mirror.\nObservations.enable_cloud_dataset(provider='AWS')\nTesscut.enable_cloud_dataset(provider='AWS')\n\nmanifest = Tesscut.download_cutouts(\n    objectname='TIC 261136679',\n    size=11,\n    sector=1,\n    path='./tesscut_out',\n)\nprint(manifest)",
+      "pacing_notes": "Requires `boto3` and `s3fs`. Even with S3 cloud access enabled, back off with jitter if Amazon S3 emits HTTP 503 SlowDown on bursty prefix reads.",
+      "validation_command": "exocommons validate ./tesscut_out/tess-s0001-*_astrocut.fits --archive mast-tess",
+      "citations": [
+        "MAST TESS Full Frame Images, DOI: 10.17909/0cp4-2j79"
+      ]
+    },
+    {
+      "id": "mast-caom-curl-vosi",
+      "title": "Check MAST CAOM TAP VOSI availability and fetch TESS observation metadata via curl",
+      "archive_id": "mast-tess",
+      "track": "expert",
+      "language": "curl",
+      "summary": "Probes MAST CAOM VOSI availability before running a synchronous ADQL query and validates the returned VOTable for overflow or proxy HTML errors.",
+      "code": "# 1. Probe VOSI availability\ncurl -fsSL 'https://mast.stsci.edu/vo-tap/api/v0.1/caom/availability'\n\n# 2. Run COUNT(*) preflight followed by ordered VOTable query\ncurl -fsSL -G 'https://mast.stsci.edu/vo-tap/api/v0.1/caom/sync' \\\n  --data-urlencode 'REQUEST=doQuery' \\\n  --data-urlencode 'LANG=ADQL' \\\n  --data-urlencode 'FORMAT=votable' \\\n  --data-urlencode \"QUERY=SELECT TOP 100 obs_id, target_name, t_min, t_max, dataURL FROM dbo.ObsPointing WHERE obs_collection = 'TESS' AND target_name = '261136679' ORDER BY obs_id\" \\\n  -o mast_tess_obs.vot",
+      "pacing_notes": "Always check VOSI availability before launching batch pipelines and respect <= 2 req/s against on-premise MAST TAP.",
+      "validation_command": "exocommons validate mast_tess_obs.vot --archive mast-tess --format votable",
+      "citations": [
+        "MAST TESS Light Curves, DOI: 10.17909/t9-nmc8-f686"
+      ]
+    },
+    {
+      "id": "exofop-toi-bulk-pipe",
+      "title": "Download the full ExoFOP-TESS TOI table once in pipe-delimited format",
+      "archive_id": "exofop-tess",
+      "track": "beginner",
+      "language": "python",
+      "summary": "Fetches the complete TOI table in one request using `output=pipe` (avoiding commas inside Comments fields and avoiding per-TOI scraping loops) and filters confirmed/candidate planets locally.",
+      "code": "import csv\nimport urllib.request\nfrom pathlib import Path\n\nURL = 'https://exofop.ipac.caltech.edu/tess/download_toi.php?sort=toi&output=pipe'\nout = Path('exofop_tois.psv')\nwith urllib.request.urlopen(URL, timeout=60) as resp:\n    out.write_bytes(resp.read())\n\nwith out.open('r', encoding='utf-8', newline='') as fh:\n    rows = list(csv.DictReader(fh, delimiter='|'))\n\nconfirmed = [r for r in rows if r.get('TFOPWG Disposition') in {'CP', 'KP'}]\nprint(f'Total TOIs: {len(rows)}, confirmed/known: {len(confirmed)}')",
+      "pacing_notes": "Never loop per TOI against ExoFOP web pages. Cache this single bulk file locally and refresh at most once per analysis session.",
+      "validation_command": "exocommons validate exofop_tois.psv --archive exofop-tess --format csv",
+      "citations": [
+        "ExoFOP-TESS, DOI: 10.26134/ExoFOP3"
+      ]
+    },
+    {
+      "id": "exofop-toi-curl-snapshot",
+      "title": "Capture an immutable ExoFOP-TESS TOI snapshot and provenance receipt via curl",
+      "archive_id": "exofop-tess",
+      "track": "intermediate",
+      "language": "curl",
+      "summary": "Downloads a dated pipe-delimited TOI snapshot with curl, verifies it is not an HTML error page, and writes a JSON + Markdown provenance receipt.",
+      "code": "SNAP=\"exofop_toi_$(date -u +%Y%m%dT%H%M%SZ).psv\"\ncurl -fsSL 'https://exofop.ipac.caltech.edu/tess/download_toi.php?sort=toi&output=pipe' -o \"$SNAP\"\nexocommons validate \"$SNAP\" --archive exofop-tess --format csv\nexocommons receipt --archive exofop-tess \\\n  --endpoint 'https://exofop.ipac.caltech.edu/tess/download_toi.php?sort=toi&output=pipe' \\\n  --file \"$SNAP\" --out-json \"${SNAP}.receipt.json\" --out-md \"${SNAP}.receipt.md\"",
+      "pacing_notes": "Single bulk snapshot request; record UTC timestamp because TFOPWG dispositions evolve continuously.",
+      "validation_command": "exocommons validate exofop_toi_snapshot.psv --archive exofop-tess --format csv",
+      "citations": [
+        "ExoFOP-TESS, DOI: 10.26134/ExoFOP3"
+      ]
+    },
+    {
+      "id": "gaia-dr3-cone-search",
+      "title": "Query Gaia DR3 neighbors around a TESS host star without silent 50-row truncation",
+      "archive_id": "gaia-tap",
+      "track": "beginner",
+      "language": "python",
+      "summary": "Sets `Gaia.ROW_LIMIT = -1`, fetches Gaia DR3 sources within 120 arcsec of a target with `ruwe` and `parallax_over_error`, and exports VOTable for overflow checking.",
+      "code": "from astroquery.gaia import Gaia\n\n# Disable astroquery.gaia's silent 50-row default cap.\nGaia.ROW_LIMIT = -1\n\nadql = '''\nSELECT source_id, ra, dec, ref_epoch, pmra, pmdec,\n       parallax, parallax_over_error, phot_g_mean_mag,\n       bp_rp, ruwe, non_single_star\nFROM gaiadr3.gaia_source\nWHERE 1 = CONTAINS(\n    POINT('ICRS', ra, dec),\n    CIRCLE('ICRS', 84.2912, -80.4691, 0.033333)\n)\nORDER BY source_id\n'''\njob = Gaia.launch_job(adql, dump_to_file=True, output_file='gaia_neighbors.vot', output_format='votable')\ntable = job.get_results()\nprint(f'Retrieved {len(table)} Gaia DR3 sources; RUWE>1.4 count={(table[\"ruwe\"] > 1.4).sum()}')",
+      "pacing_notes": "Anonymous synchronous jobs are capped at 60 s and 50,000 rows globally shared across anonymous users. Authenticate for heavy catalogs.",
+      "validation_command": "exocommons validate gaia_neighbors.vot --archive gaia-tap --format votable --expected-count <N>",
+      "citations": [
+        "ESA Gaia DR3, DOI: 10.17876/gaia/dr.3"
+      ]
+    },
+    {
+      "id": "gaia-dr3-async-keyrange",
+      "title": "Authenticated asynchronous Gaia DR3 key-range harvest with COUNT(*) verification",
+      "archive_id": "gaia-tap",
+      "track": "expert",
+      "language": "python",
+      "summary": "Logs into ESA Gaia TAP+, runs a `COUNT(*)` preflight check, and steps through `gaiadr3.gaia_source` with `ORDER BY source_id` async jobs while respecting ESA's 5-concurrent-job user limit.",
+      "code": "import os\nfrom astroquery.gaia import Gaia\nfrom exocommons_archive.pacing import build_count_query, build_keyrange_query\n\nGaia.ROW_LIMIT = -1\n# Credentials should be loaded from environment or netrc, never hardcoded.\nGaia.login(user=os.environ['GAIA_USER'], password=os.environ['GAIA_PASS'])\n\nwhere = 'phot_g_mean_mag < 12.0 AND parallax_over_error > 10.0 AND ruwe < 1.4'\ncount_job = Gaia.launch_job_async(build_count_query('gaiadr3.gaia_source', where=where))\nexpected = int(count_job.get_results()[0][0])\n\nlast_id = None\ntotal = 0\nwhile True:\n    adql = build_keyrange_query(\n        table='gaiadr3.gaia_source',\n        columns=['source_id', 'ra', 'dec', 'pmra', 'pmdec', 'parallax', 'phot_g_mean_mag', 'ruwe'],\n        key_column='source_id',\n        last_key=last_id,\n        page_size=25000,\n        where=where,\n        quote_key=False,\n    )\n    job = Gaia.launch_job_async(adql)\n    page = job.get_results()\n    if len(page) == 0:\n        break\n    total += len(page)\n    last_id = int(page['source_id'][-1])\n    if len(page) < 25000:\n        break\n\nassert total == expected, f'Expected {expected} Gaia rows, got {total}'",
+      "pacing_notes": "Authenticated ESA accounts allow 120 min async timeouts and up to 5 concurrent active jobs; keep client concurrency <= 2 to leave headroom.",
+      "validation_command": "exocommons validate gaia_page.vot --archive gaia-tap --format votable --expected-count <N>",
+      "citations": [
+        "ESA Gaia DR3, DOI: 10.17876/gaia/dr.3"
+      ]
+    },
+    {
+      "id": "simbad-batch-tap-upload",
+      "title": "Batch target resolution on CDS SIMBAD TAP with Harvard mirror failover",
+      "archive_id": "cds-simbad",
+      "track": "intermediate",
+      "language": "python",
+      "summary": "Resolves a list of host stars in a single ADQL query instead of looping per object (preventing SIMBAD's ~6 req/s IP blacklist), with automatic failover to the CfA Harvard mirror.",
+      "code": "import urllib.parse\nimport urllib.request\nfrom pathlib import Path\nfrom exocommons_archive.pacing import ArchivePacer\n\npacer = ArchivePacer('cds-simbad')\ntargets = ['HD 209458', 'WASP-12', 'TOI-700', 'TRAPPIST-1']\nin_clause = ', '.join(f\"'{t}'\" for t in targets)\nadql = (\n    'SELECT i.id AS query_id, b.main_id, b.otype, b.ra, b.dec, b.pmra, b.pmdec '\n    'FROM ident AS i JOIN basic AS b ON i.oidref = b.oid '\n    f'WHERE i.id IN ({in_clause}) ORDER BY b.main_id'\n)\n\ndef fetch_from(base_url: str) -> bytes:\n    qs = urllib.parse.urlencode({'REQUEST': 'doQuery', 'LANG': 'ADQL', 'FORMAT': 'votable', 'QUERY': adql})\n    with urllib.request.urlopen(f'{base_url}/sync?{qs}', timeout=60) as resp:\n        return resp.read()\n\nused_url, payload = pacer.execute_with_failover(fetch_from)\nPath('simbad_batch.vot').write_bytes(payload)\nprint(f'Resolved via {used_url}')",
+      "pacing_notes": "Never send individual SIMBAD requests in a tight loop (> 5-10 req/s can blacklist your IP for ~1 hour). Always batch IDs or upload a table.",
+      "validation_command": "exocommons validate simbad_batch.vot --archive cds-simbad --format votable --expected-count 4",
+      "citations": [
+        "Wenger et al. (2000), A&AS 143, 9, DOI: 10.1051/aas:2000332"
+      ]
+    },
+    {
+      "id": "vizier-unlimited-catalog",
+      "title": "Query a CDS VizieR catalog with ROW_LIMIT = -1 to avoid silent 50-row truncation",
+      "archive_id": "cds-vizier",
+      "track": "beginner",
+      "language": "python",
+      "summary": "Overrides astroquery.vizier's default 50-row limit, targets a specific table inside a multi-table VizieR catalog, and writes CSV for local row-count verification.",
+      "code": "from astroquery.vizier import Vizier\n\n# Always disable Vizier's silent 50-row default ceiling.\nviz = Vizier(columns=['*'], row_limit=-1)\ntables = viz.get_catalogs('J/AJ/156/102')\n\n# Select a specific table explicitly rather than assuming tables[0].\nprint('Available tables:', tables.keys())\ntarget_table = tables[tables.keys()[0]]\ntarget_table.write('vizier_catalog.csv', format='csv', overwrite=True)\nprint(f'Wrote {len(target_table)} rows')",
+      "pacing_notes": "Set `row_limit=-1` explicitly, inspect `tables.keys()`, and pace repeated catalog fetches at <= 2 req/s.",
+      "validation_command": "exocommons validate vizier_catalog.csv --archive cds-vizier --format csv --expected-count <N>",
+      "citations": [
+        "CDS VizieR, DOI: 10.26093/cds/vizier"
+      ]
+    },
+    {
+      "id": "vizier-tap-adql-mirror",
+      "title": "TAPVizieR ADQL cross-match query with COUNT(*) preflight and ordered pagination",
+      "archive_id": "cds-vizier",
+      "track": "expert",
+      "language": "adql",
+      "summary": "Queries a specific VizieR catalog through TAPVizieR with deterministic `ORDER BY` sorting so large downloads can be validated against `COUNT(*)` and resumed safely.",
+      "code": "-- Step 1: Run COUNT(*) preflight on the exact quoted VizieR table\nSELECT COUNT(*) AS expected_rows\nFROM \"IV/39/tic82\"\nWHERE Tmag < 10.0 AND plx IS NOT NULL;\n\n-- Step 2: Fetch ordered key-range slice (repeat with TIC > last_tic)\nSELECT TOP 10000\n    TIC, RAJ2000, DEJ2000, Tmag, plx, e_plx, Teff, Rad, Mass\nFROM \"IV/39/tic82\"\nWHERE Tmag < 10.0\n  AND plx IS NOT NULL\n  AND TIC > 0\nORDER BY TIC",
+      "pacing_notes": "Quote VizieR catalog table names in ADQL double quotes. Use TAPVizieR `/async` for queries > 10,000 rows and fall back to CfA/IDIA/NAOJ mirrors for ASU VOTable lookups when Strasbourg is busy.",
+      "validation_command": "exocommons validate vizier_tic_slice.vot --archive cds-vizier --format votable --expected-count <N>",
+      "citations": [
+        "CDS VizieR, DOI: 10.26093/cds/vizier"
+      ]
+    },
+    {
+      "id": "trilegal-cached-gaia-fallback",
+      "title": "Vetting background populations with Gaia DR3 default and cached TRILEGAL fallback",
+      "archive_id": "padova-trilegal",
+      "track": "intermediate",
+      "language": "python",
+      "summary": "Runs TRICERATOPS with its real Gaia DR3 background population default to avoid Padova CGI timeouts, and shows a polite disk-cached fallback pattern if TRILEGAL is explicitly required.",
+      "code": "from pathlib import Path\nimport triceratops.triceratops as tr\n\ntic_id = 261136679\nsectors = [1]\n\n# Default in modern TRICERATOPS uses real Gaia DR3 sources instead of live TRILEGAL CGI calls.\ntarget = tr.target(ID=tic_id, sectors=sectors)\n\n# Only when synthetic faint background stars beyond Gaia's limit are required:\n# cache the TRILEGAL file per sky tile and pass trilegal_fname to calc_probs.\ncache_file = Path(f'./trilegal_cache/tic_{tic_id}_trilegal.csv')\nif cache_file.exists():\n    print(f'Reusing cached TRILEGAL realization: {cache_file}')\nelse:\n    print('Using Gaia DR3 background stars without querying Padova TRILEGAL CGI.')",
+      "pacing_notes": "Padova TRILEGAL is a CPU-bound CGI service capped at <= 10 deg^2. Keep concurrency at 1, wait >= 15-30 s between live requests, cache every successful realization, and prefer Gaia DR3 by default.",
+      "validation_command": "exocommons validate ./trilegal_cache/tic_261136679_trilegal.csv --archive padova-trilegal --format csv",
+      "citations": [
+        "Girardi et al. (2005), A&A 436, 895, DOI: 10.1051/0004-6361:20042352",
+        "Giacalone et al. (2021), AJ 161, 24, DOI: 10.3847/1538-3881/abc6af"
+      ]
+    }
+  ]
+}

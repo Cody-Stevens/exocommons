@@ -1,0 +1,189 @@
+# ExoCommons Archive Knowledge Registry & Data-Integrity Validator
+
+> Zero-proxy static knowledge base and local Python CLI (`exocommons`) for querying NASA, STScI, ESA, CDS, and INAF exoplanet archives safely and validating downloaded VOTable, CSV/TSV, and FITS outputs.
+
+## Static JSON API Endpoints (no auth, zero proxying)
+
+- `./api/v1/index.json`: Discovery manifest and dataset counts
+- `./api/v1/archives.json`: Vetted endpoints, sourced rate limits (`official_doc` vs `community_observed`), truncation traps, semantic traps, mirrors, and DOIs for all 7 archives
+- `./api/v1/recipes.json`: Copy-pasteable Python, ADQL, and curl recipes tagged by archive and track (`beginner`, `intermediate`, `expert`)
+- `./api/v1/ecosystem.json`: Descriptive typed graph of missions, archives, core libraries, analysis tools, labs, NASA ExEP science gaps, and citizen-science programs
+- `./api/v1/tracks.json`: Step-by-step checklists for beginner, intermediate, and expert tracks
+- `./api/v1/programs.json`: Active citizen-science programs and verified lab need submission template
+- `./api/v1/validator-spec.json`: Validator check IDs, TESS SPOC QUALITY bitmask table, and time-system constants
+- `./api/v1/openapi.json`: OpenAPI 3.1.0 schema for this static API
+
+## Core Safety Rules Before Querying Any Archive
+
+1. Never proxy or loop per-object queries against SIMBAD, ExoFOP, or Padova TRILEGAL. Batch IDs, download bulk tables once, or use AWS S3 for TESS FFIs.
+2. Always run a `SELECT COUNT(*)` preflight before large TAP downloads and paginate deterministically with `ORDER BY <key>` key ranges rather than `OFFSET`.
+3. On NASA Exoplanet Archive `ps`, always filter `WHERE default_flag = 1` to avoid duplicate rows per planet. Do not use `pscomppars` for physically self-consistent interior or density fits.
+4. On `astroquery.vizier` and `astroquery.gaia`, explicitly set `ROW_LIMIT = -1` to disable the silent 50-row default cap.
+5. On MAST/TESScut bulk FFI jobs, call `Tesscut.enable_cloud_dataset(provider='AWS')` and `Observations.enable_cloud_dataset(provider='AWS')`.
+6. In TESS SPOC light curves, `NaN` flux cadences are normal spacecraft/telemetry gaps (filter via `QUALITY` bitmask; never treat them as file corruption), and `PDCSAP_FLUX` already includes `CROWDSAP` crowding correction.
+7. Always harmonize time systems to `BJD_TDB`: TESS `BTJD = BJD_TDB - 2457000.0`, Kepler/K2 `BKJD = BJD_TDB - 2454833.0`, and `TDB - UTC = 69.184 s` (since 2017-01-01).
+8. Keep publication citations under AAS Journal Data Guidelines separate from NASA SMD Policy SPD-41a open-data archiving obligations.
+
+## Archive Quick Reference (last verified 2026-11-30)
+
+### mast-tess (MAST / TESScut (STScI))
+- Operator: Space Telescope Science Institute (STScI)
+- Base URL: `https://mast.stsci.edu/api/v0.1/`
+- VOSI Availability: `https://mast.stsci.edu/vo-tap/api/v0.1/caom/availability`
+- Mirrors / Cloud: `s3://stpubdata/tess/public/`
+- Local Pacing Default: `2.0 req/s`, burst `4`, max concurrency `2`
+- Time System: TESS SPOC uses BTJD = BJD_TDB - 2457000.0 (BJDREFI=2457000, BJDREFF=0.0, TIMESYS='TDB', TIMEREF='SOLARSYSTEM'). Kepler/K2 uses BKJD = BJD_TDB - 2454833.0. TDB leads UTC by 69.184 s since 2017-01-01 (37 leap seconds + 32.184 s).
+- DOI / Citation: MAST TESS Light Curves DOI: 10.17909/t9-nmc8-f686; TESS FFIs DOI: 10.17909/0cp4-2j79; TESS-SPOC HLSP DOI: 10.17909/t9-wpz1-8s54. Cite specific sector or custom MAST collection DOIs in publications.
+- Rate Limits:
+  - [community_observed] MAST REST and TESScut on-premise request pacing: No fixed numeric QPS limit is published; community practice caps concurrent on-premise TESScut cutouts at 1-2 workers and <= 2 req/s with exponential backoff on HTTP 429/502/503/504. (https://mast.stsci.edu/tesscut/docs/getting_started.html)
+  - [official_doc] Public AWS S3 TESS cloud dataset prefix throughput: Amazon S3 supports at least 5,500 GET/HEAD requests/s per partitioned prefix (with automatic scaling); handle HTTP 503 SlowDown using exponential backoff with jitter. (https://outerspace.stsci.edu/display/MASTDOCS/Cloud+Data+Access)
+  - [official_doc] TESScut cloud access option in astroquery.mast: Call Tesscut.enable_cloud_dataset(provider='AWS') or Observations.enable_cloud_dataset(provider='AWS') (requires boto3/s3fs) to read public TESS FFI cubes directly from AWS S3 instead of routing bulk traffic through STScI servers. (https://astroquery.readthedocs.io/en/latest/mast/mast_cloud.html)
+- Key Truncation & Semantic Traps:
+  - [truncation:mast-rest-pagesize] MAST REST API silent pagination boundary. Fix: Inspect `paging.pagesFiltered` and iterate `page` until all pages are fetched, or query MAST CAOM/TIC TAP with `COUNT(*)` preflight and `ORDER BY` key-range pagination.
+  - [truncation:tesscut-gateway-timeout-html] TESScut HTTP 502/504 HTML payload disguised as FITS or ZIP. Fix: Check HTTP status and content magic bytes before caching, run `exocommons validate --archive mast-tess`, and switch bulk cutout jobs to `Tesscut.enable_cloud_dataset(provider='AWS')`.
+  - [truncation:fits-partial-transfer] Truncated FITS download missing trailing 2880-byte blocks. Fix: Verify exact file size, 2880-byte block alignment, expected `LIGHTCURVE`/`APERTURE` HDUs, and `CHECKSUM`/`DATASUM` headers with `exocommons validate`.
+  - [semantic:spoc-nan-flux-and-quality] SPOC NaN flux cadences are normal operational gaps, not file corruption. Fix: Filter cadences explicitly via the `QUALITY` bitmask (for example `quality_bitmask='default'` or custom bit selection) and finite-flux masking (`np.isfinite(flux)`), without rejecting valid SPOC files for containing `NaN` rows.
+  - [semantic:pdcsap-crowding-double-correction] PDCSAP_FLUX already corrects crowding (CROWDSAP) and aperture flux fraction (FLFRCSAP). Fix: Only apply crowding correction yourself when working from uncorrected `SAP_FLUX` or custom FFI aperture photometry; inspect `CROWDSAP` and `FLFRCSAP` in the `LIGHTCURVE` header first.
+  - [semantic:btjd-bkjd-tdb-utc-offset] BTJD and BKJD epoch offsets and the 69.184 s UTC-to-TDB gap. Fix: Always read `TIMESYS`, `TIMEREF`, `BJDREFI`, and `BJDREFF` from the FITS `LIGHTCURVE` header and convert all datasets to full `BJD_TDB` before joint fitting.
+
+### nasa-exoplanet-archive (NASA Exoplanet Archive TAP (NExScI/IPAC))
+- Operator: NASA Exoplanet Science Institute (NExScI / IPAC, Caltech)
+- Base URL: `https://exoplanetarchive.ipac.caltech.edu/TAP`
+- VOSI Availability: `https://exoplanetarchive.ipac.caltech.edu/TAP/availability`
+- Mirrors / Cloud: `none`
+- Local Pacing Default: `1.5 req/s`, burst `3`, max concurrency `2`
+- Time System: Table-dependent per literature reference (`pl_tranmid_systemref`); predominantly BJD_TDB for recent discoveries, with legacy BJD_UTC and HJD rows. Account for the 69.184 s TDB-UTC offset since 2017-01-01.
+- DOI / Citation: Planetary Systems (`ps`) DOI: 10.26133/NEA12; Planetary Systems Composite Parameters (`pscomppars`) DOI: 10.26133/NEA13. Cite exact table DOI, UTC access date, and returned row count.
+- Rate Limits:
+  - [official_doc] Synchronous vs asynchronous TAP query guidance: Official documentation directs large or long-running ADQL queries to `/TAP/async` rather than `/TAP/sync`, and recommends selecting only needed columns rather than `SELECT *`. (https://exoplanetarchive.ipac.caltech.edu/docs/TAP/usingTAP.html)
+  - [community_observed] Client request pacing for TAP scripts: No numeric QPS cap is published by IPAC; community practice uses <= 1-2 req/s, single-query batching (`WHERE pl_name IN (...)`), and exponential backoff on HTTP 429/500/502/503/504. (https://exoplanetarchive.ipac.caltech.edu/docs/program_interfaces.html)
+- Key Truncation & Semantic Traps:
+  - [truncation:nea-votable-overflow] TAP VOTable QUERY_STATUS=OVERFLOW truncation. Fix: Run a `COUNT(*)` preflight query first, check VOTable `QUERY_STATUS`, use `/TAP/async`, or paginate deterministically by primary key (`ORDER BY pl_name` / `ORDER BY rowid`) instead of `OFFSET`.
+  - [truncation:nea-html-gateway-error] HTML error or maintenance page saved into CSV/VOTable output. Fix: Validate HTTP status and `Content-Type` before writing to disk and run `exocommons validate --archive nasa-exoplanet-archive`.
+  - [semantic:nea-ps-duplicate-rows] Planetary Systems (`ps`) table returns multiple rows per planet without default_flag = 1. Fix: Add `WHERE default_flag = 1` for one canonical solution per planet, or explicitly aggregate/group by `pl_name` and `pl_refname` when comparing multi-paper solutions.
+  - [semantic:nea-pscomppars-non-self-consistent] Composite table (`pscomppars`) mixes heterogeneous references and is not physically self-consistent. Fix: Use `pscomppars` only for exploratory overviews or completeness plots; use `ps` (`default_flag = 1` or a selected single publication) for physically self-consistent modeling.
+  - [semantic:nea-heterogeneous-time-scales] Mixed transit-midpoint time systems across literature entries. Fix: Always select `pl_tranmid_systemref` alongside `pl_tranmid` and convert non-TDB epochs before computing ephemerides or O-C diagrams.
+
+### exofop-tess (ExoFOP-TESS (NExScI/IPAC))
+- Operator: NASA Exoplanet Science Institute (NExScI / IPAC, Caltech)
+- Base URL: `https://exofop.ipac.caltech.edu/tess/`
+- VOSI Availability: `none (non-IVOA endpoint)`
+- Mirrors / Cloud: `none`
+- Local Pacing Default: `0.5 req/s`, burst `2`, max concurrency `1`
+- Time System: TOI table `Epoch (BJD)` uses full BJD_TDB (not BTJD). Community-uploaded follow-up files vary and must be checked for BJD_TDB vs BJD_UTC (69.184 s offset since 2017-01-01).
+- DOI / Citation: ExoFOP-TESS DOI: 10.26134/ExoFOP3 (general ExoFOP service DOI: 10.26134/ExoFOP5). Include NASA/Caltech/IPAC ExoFOP acknowledgment and UTC snapshot date.
+- Rate Limits:
+  - [official_doc] Bulk TOI table download over per-target scraping: Download the full TOI catalog in a single request via `download_toi.php?sort=toi&output=pipe` and filter locally rather than polling per-TIC HTML pages in a loop. (https://exofop.ipac.caltech.edu/tess/exofop_docs.php)
+  - [community_observed] Automated scraping IP throttling: IPAC does not publish a numeric token rate limit for ExoFOP-TESS; rapid per-target scraping loops can trigger firewall throttling or temporary IP blocks. Keep interactive per-target fetches <= 0.5-1 req/s. (https://exofop.ipac.caltech.edu/tess/exofop_docs.php)
+- Key Truncation & Semantic Traps:
+  - [truncation:exofop-csv-unescaped-commas] Commas inside free-text Comments columns break naive CSV splits. Fix: Request `output=pipe` (`https://exofop.ipac.caltech.edu/tess/download_toi.php?sort=toi&output=pipe`) and parse with delimiter `|`, then validate column consistency.
+  - [truncation:exofop-html-error-page] HTML error or login redirect returned instead of tabular text. Fix: Validate every downloaded table with `exocommons validate --archive exofop-tess` before ingesting into downstream pipelines.
+  - [semantic:exofop-living-dispositions] TFOPWG dispositions are living follow-up labels, not static confirmations. Fix: Filter explicitly on `TFOPWG Disposition` (`CP`/`KP` for confirmed/known planets) and record a provenance receipt with UTC timestamp and SHA-256 hash.
+  - [semantic:exofop-bjd-vs-btjd] ExoFOP TOI epochs use full BJD while TESS FITS light curves use BTJD. Fix: Convert TESS `BTJD` to full `BJD_TDB` (`BTJD + 2457000.0`) before comparing against ExoFOP TOI epochs, and inspect user-uploaded ground-based files for `BJD_UTC` vs `BJD_TDB` (69.184 s gap).
+
+### gaia-tap (ESA Gaia Archive TAP (ESAC))
+- Operator: European Space Agency (ESAC Science Data Centre)
+- Base URL: `https://gea.esac.esa.int/tap-server/tap`
+- VOSI Availability: `https://gea.esac.esa.int/tap-server/tap/availability`
+- Mirrors / Cloud: `https://gaia.aip.de/tap, https://dc.g-vo.org/tap, https://tapvizier.cds.unistra.fr/TAPVizieR/tap`
+- Local Pacing Default: `1.0 req/s`, burst `3`, max concurrency `2`
+- Time System: Gaia DR3 astrometric reference epoch is J2016.0 in TCB (Barycentric Coordinate Time). Gaia epoch photometry uses BJD(TCB) - 2455197.5. Note secular drift between TCB and TDB (~20 s in the 2020s) plus the 69.184 s TDB-UTC offset.
+- DOI / Citation: ESA Gaia DR3 DOI: 10.17876/gaia/dr.3 (FPR: 10.17876/gaia/fpr.1; EDR3: 10.17876/gaia/edr.3; DR2: 10.17876/gaia/dr.2). Include ESA/DPAC acknowledgment and Gaia Collaboration (2023) citation.
+- Rate Limits:
+  - [official_doc] Anonymous TAP quotas (ESA documented): Synchronous timeout 60 s; asynchronous timeout 1 min; max 50,000 rows per query; 100 concurrent active queries shared globally across all anonymous users; 50 DataLink sources per query. (https://www.cosmos.esa.int/web/gaia-users/archive/writing-queries)
+  - [official_doc] Authenticated TAP quotas (free ESA account): Synchronous timeout 60 s; asynchronous timeout 120 min; unlimited rows (within 20 GB job output space and 1 GB user table space); up to 5 concurrent active queries and 50 queued queries per user; 5,000 DataLink sources per query. (https://www.cosmos.esa.int/web/gaia-users/archive/writing-queries)
+  - [community_observed] Client pacing for high-volume scripts: Avoid spawning > 2-3 simultaneous async jobs per account and respect exponential backoff on HTTP 429/502/503/504 during heavy release or maintenance periods. (https://astroquery.readthedocs.io/en/latest/gaia/gaia.html)
+- Key Truncation & Semantic Traps:
+  - [truncation:gaia-astroquery-row-limit-50] astroquery.gaia default ROW_LIMIT = 50 silently truncates results. Fix: Explicitly set `Gaia.ROW_LIMIT = -1` (or an explicit upper bound) before calling `Gaia.launch_job` / `Gaia.launch_job_async` / `Gaia.cone_search_async`.
+  - [truncation:gaia-anonymous-50k-overflow] Anonymous 50,000-row ceiling and VOTable QUERY_STATUS=OVERFLOW. Fix: Authenticate with a free ESA account for `launch_job_async`, run a `COUNT(*)` preflight check, or paginate deterministically via `ORDER BY source_id` key ranges.
+  - [semantic:gaia-ruwe-and-binarity] Ignoring RUWE > 1.4 hides unresolved stellar companions. Fix: Always retrieve `ruwe`, `astrometric_excess_noise`, `ipd_frac_multi_peak`, and `non_single_star` alongside photometry and astrometry.
+  - [semantic:gaia-epoch-j2016-propagation] Gaia DR3 positions are at epoch J2016.0, not J2000.0. Fix: Propagate `ra`, `dec` from `ref_epoch = 2016.0` using `pmra`, `pmdec` (and `radial_velocity` for extreme cases) with `astropy.coordinates.SkyCoord.apply_space_motion`.
+  - [semantic:gaia-parallax-inversion-bias] Naive 1 / parallax distance inversion is biased at low S/N and neglects zero-point offset. Fix: Apply the Lindegren et al. (2021) parallax zero-point model (`gaiadr3_zeropoint`) and use Bayesian geometric/photogeometric distance catalogs (Bailer-Jones et al. 2021) for noisy parallaxes.
+
+### cds-simbad (CDS SIMBAD (Strasbourg))
+- Operator: Centre de Donnees astronomiques de Strasbourg (CDS)
+- Base URL: `https://simbad.cds.unistra.fr/simbad/sim-tap`
+- VOSI Availability: `https://simbad.cds.unistra.fr/simbad/sim-tap/availability`
+- Mirrors / Cloud: `https://simbad.cfa.harvard.edu/simbad/sim-tap`
+- Local Pacing Default: `2.0 req/s`, burst `4`, max concurrency `1`
+- Time System: Astrometric coordinates are standardized to ICRS at epoch J2000.0; apply `pmra` and `pmdec` before cone-matching against TESS or JWST epochs.
+- DOI / Citation: Wenger et al. (2000), A&AS 143, 9 (DOI: 10.1051/aas:2000332). Include standard CDS Strasbourg SIMBAD acknowledgment.
+- Rate Limits:
+  - [official_doc] Soft query-rate protection and temporary IP blacklisting: Sending more than ~5-10 queries per second (commonly cited around 6 req/s) in unthrottled loops triggers automatic IP blacklisting for up to ~1 hour. Batch targets with `query_objects`, TAP `UPLOAD`, or `WHERE id IN (...)`. (https://astroquery.readthedocs.io/en/latest/simbad/simbad.html)
+  - [official_doc] Mirror failover during Strasbourg load or maintenance: Use the CfA Harvard mirror (`simbad.cfa.harvard.edu`) or `Simbad(find_mirror=True)` when primary Strasbourg endpoints time out or return HTTP 502/503. (https://astroquery.readthedocs.io/en/latest/simbad/simbad.html)
+- Key Truncation & Semantic Traps:
+  - [truncation:simbad-tap-maxrec] SIMBAD TAP MAXREC overflow truncation. Fix: Pass an explicit `MAXREC` or switch to `/async` with `ORDER BY oid` key-range pagination, then run `exocommons validate --archive cds-simbad`.
+  - [truncation:simbad-per-object-loop-block] Silent empty or HTML 403/429 responses after exceeding QPS cap. Fix: Never loop per star; upload a VOTable batch via TAP `TAP_UPLOAD` or pace single requests <= 2 req/s via `exocommons` local token bucket.
+  - [semantic:simbad-bibliographic-not-vetted] SIMBAD is a bibliographic index, not a vetted exoplanet confirmation table. Fix: Use SIMBAD for identifier cross-matching, bibliographic lookup, and basic host context; use NASA Exoplanet Archive `ps` and ExoFOP-TESS for planetary confirmation status.
+  - [semantic:simbad-planet-vs-host-oid] Identifier resolution distinguishes planet entries (`otype='Pl'`) from host stars. Fix: Always select `main_id` and `otype`, and join through the `ident` and `h_link` tables when mapping planet names to host-star astrometry.
+
+### cds-vizier (CDS VizieR (Strasbourg))
+- Operator: Centre de Donnees astronomiques de Strasbourg (CDS)
+- Base URL: `https://tapvizier.cds.unistra.fr/TAPVizieR/tap`
+- VOSI Availability: `https://tapvizier.cds.unistra.fr/TAPVizieR/tap/availability`
+- Mirrors / Cloud: `https://vizier.cfa.harvard.edu/viz-bin/votable, https://vizier.idia.ac.za/viz-bin/votable, https://vizier.nao.ac.jp/viz-bin/votable`
+- Local Pacing Default: `2.0 req/s`, burst `4`, max concurrency `2`
+- Time System: Catalog-dependent (per source publication ReadMe). Verify whether timestamps are JD, HJD, MJD, BJD_UTC, or BJD_TDB (TDB leads UTC by 69.184 s since 2017-01-01).
+- DOI / Citation: CDS VizieR service DOI: 10.26093/cds/vizier; Ochsenbein et al. (2000), A&AS 143, 23 (DOI: 10.1051/aas:2000169). Also cite the original catalog paper and catalog Bibcode/DOI.
+- Rate Limits:
+  - [community_observed] Client pacing and TAPVizieR batching: CDS does not publish a fixed numeric QPS limit for TAPVizieR, but excessive unthrottled concurrency triggers server throttling or temporary blocks; batch cross-matches via TAP `UPLOAD` and pace requests <= 2 req/s. (https://astroquery.readthedocs.io/en/latest/vizier/vizier.html)
+  - [official_doc] astroquery.vizier default 50-row limit: By default `astroquery.vizier.Vizier` caps returned rows at `ROW_LIMIT = 50` per table unless explicitly overridden to `-1` (unlimited) or a higher integer. (https://astroquery.readthedocs.io/en/latest/vizier/vizier.html)
+- Key Truncation & Semantic Traps:
+  - [truncation:vizier-row-limit-50] Silent 50-row default truncation in astroquery.vizier. Fix: Instantiate `Vizier(row_limit=-1)` or set `Vizier.ROW_LIMIT = -1` before querying, and compare row count against TAPVizieR `SELECT COUNT(*)`.
+  - [truncation:vizier-tap-overflow] TAPVizieR VOTable QUERY_STATUS=OVERFLOW. Fix: Use TAPVizieR `/async`, run `COUNT(*)` first, paginate by indexed catalog key (`ORDER BY`), and run `exocommons validate --archive cds-vizier`.
+  - [semantic:vizier-heterogeneous-epochs-frames] Published catalogs mix B1950, J2000, J2016.0, and custom time systems. Fix: Inspect the catalog `ReadMe`, prefer VizieR standardized `_RAJ2000`/`_DEJ2000` when appropriate, and verify time-scale metadata before combining transit times.
+  - [semantic:vizier-multitable-order] Multi-table VizieR catalogs return a TableList where index 0 may not be the target science table. Fix: Request the exact fully qualified table identifier (for example `J/AJ/156/102/table4`) and verify table keys explicitly.
+
+### padova-trilegal (Padova TRILEGAL Galactic Model (INAF-OAPD))
+- Operator: INAF - Osservatorio Astronomico di Padova
+- Base URL: `https://stev.oapd.inaf.it/cgi-bin/trilegal`
+- VOSI Availability: `none (non-IVOA endpoint)`
+- Mirrors / Cloud: `none`
+- Local Pacing Default: `0.05 req/s`, burst `1`, max concurrency `1`
+- Time System: Static synthetic Galactic stellar population model (no observational time coordinate).
+- DOI / Citation: Girardi et al. (2005), A&A 436, 895 (DOI: 10.1051/0004-6361:20042352); Girardi et al. (2012), ASSP 26, 165.
+- Rate Limits:
+  - [official_doc] Web-form field area and server CPU limits: The web form caps field area at <= 10 deg^2 per request and enforces strict server CPU timeouts; smaller fields (<= 0.1-1 deg^2) are required near the Galactic plane. (https://stev.oapd.inaf.it/cgi-bin/trilegal)
+  - [community_observed] Automated CGI throttling and downtime resilience: Automated scraping loops frequently hit timeouts, empty responses (`EmptyDataError`), or server overload blocks. Keep concurrency at 1, pace requests >= 15-30 s apart, cache tiles locally, and prefer Gaia DR3 background stars in modern TRICERATOPS. (https://github.com/stevengiacalone/triceratops)
+- Key Truncation & Semantic Traps:
+  - [truncation:trilegal-cgi-silent-truncation] Server CPU timeout produces empty or partially written ASCII tables with HTTP 200. Fix: Verify non-HTML payload, non-zero row count, and normal termination marker; cache successful downloads per sky coordinate tile and reduce field area or magnitude depth if timed out.
+  - [semantic:trilegal-synthetic-not-real-catalog] TRILEGAL outputs synthetic Galactic realizations, not real measured stars. Fix: Use TRILEGAL solely as a statistical background-population prior for false-positive vetting (or use real Gaia DR3 background catalogs as the default in current TRICERATOPS).
+  - [semantic:trilegal-galactic-plane-extinction] Extinction model and faint magnitude cutoff strongly alter background EB rates at low |b|. Fix: Record exact TRILEGAL version, IMF, binary fraction, dust extinction law, and limiting magnitude in your provenance receipt, and cross-check dense fields against Gaia DR3 star counts.
+
+## Local CLI Validation & Provenance Commands (`exocommons`)
+
+```bash
+# Inspect archive rules and local pacing defaults
+exocommons archives --id nasa-exoplanet-archive
+exocommons pace cds-simbad --json
+exocommons recipe --list --track expert
+
+# Validate downloaded VOTable, CSV/TSV, or FITS files
+exocommons validate result.vot --archive gaia-tap --expected-count 1240
+exocommons validate nea_ps.csv --archive nasa-exoplanet-archive --table ps --expected-count 5800
+exocommons validate tess_lc.fits --archive mast-tess --expected-bytes 576000
+
+# Emit reproducible JSON + Markdown provenance receipts (separate AAS & NASA SPD-41a sections)
+exocommons receipt --archive nasa-exoplanet-archive \
+  --endpoint 'https://exoplanetarchive.ipac.caltech.edu/TAP/sync' \
+  --query 'SELECT pl_name, default_flag FROM ps WHERE default_flag = 1 ORDER BY pl_name' \
+  --file nea_ps.csv --expected-count 5800 \
+  --out-json receipt.json --out-md receipt.md
+```
+
+## Available Vetted Recipe IDs
+
+- `nea-ps-default-confirmed` (`nasa-exoplanet-archive`, `beginner`, `python`): Fetch confirmed planets from NASA Exoplanet Archive `ps` with default_flag = 1
+- `nea-pscomppars-overview` (`nasa-exoplanet-archive`, `intermediate`, `adql`): Exploratory population query on `pscomppars` with explicit reference provenance
+- `nea-tap-keyrange-paginate` (`nasa-exoplanet-archive`, `expert`, `python`): Deterministic key-range pagination on NASA Exoplanet Archive TAP
+- `mast-tess-spoc-lightcurve` (`mast-tess`, `beginner`, `python`): Download and inspect a TESS SPOC light curve with QUALITY filtering
+- `mast-tesscut-aws-cloud` (`mast-tess`, `intermediate`, `python`): Fetch TESS FFI cutouts directly from AWS S3 via Tesscut cloud mode
+- `mast-caom-curl-vosi` (`mast-tess`, `expert`, `curl`): Check MAST CAOM TAP VOSI availability and fetch TESS observation metadata via curl
+- `exofop-toi-bulk-pipe` (`exofop-tess`, `beginner`, `python`): Download the full ExoFOP-TESS TOI table once in pipe-delimited format
+- `exofop-toi-curl-snapshot` (`exofop-tess`, `intermediate`, `curl`): Capture an immutable ExoFOP-TESS TOI snapshot and provenance receipt via curl
+- `gaia-dr3-cone-search` (`gaia-tap`, `beginner`, `python`): Query Gaia DR3 neighbors around a TESS host star without silent 50-row truncation
+- `gaia-dr3-async-keyrange` (`gaia-tap`, `expert`, `python`): Authenticated asynchronous Gaia DR3 key-range harvest with COUNT(*) verification
+- `simbad-batch-tap-upload` (`cds-simbad`, `intermediate`, `python`): Batch target resolution on CDS SIMBAD TAP with Harvard mirror failover
+- `vizier-unlimited-catalog` (`cds-vizier`, `beginner`, `python`): Query a CDS VizieR catalog with ROW_LIMIT = -1 to avoid silent 50-row truncation
+- `vizier-tap-adql-mirror` (`cds-vizier`, `expert`, `adql`): TAPVizieR ADQL cross-match query with COUNT(*) preflight and ordered pagination
+- `trilegal-cached-gaia-fallback` (`padova-trilegal`, `intermediate`, `python`): Vetting background populations with Gaia DR3 default and cached TRILEGAL fallback

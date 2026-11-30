@@ -1,0 +1,92 @@
+{
+  "schema_version": "1.0.0",
+  "programs": [
+    {
+      "id": "exoclock",
+      "name": "ExoClock",
+      "organizer": "ExoClock Collaboration / ESA Ariel Ephemerides Working Group",
+      "participation_type": "Ground-based transit photometry and ephemeris maintenance",
+      "equipment_needed": "Small optical telescope (>= 6-inch aperture with CCD/CMOS camera) or access to remote robotic telescopes",
+      "credit_model": "Co-authorship on periodic ExoClock ephemeris catalog publications once minimum validated light-curve contribution thresholds are met",
+      "url": "https://www.exoclock.space/",
+      "summary": "Coordinates amateur and professional observers worldwide to monitor transits of ESA Ariel candidate targets, eliminating multi-hour ephemeris drift ahead of launch.",
+      "track": "intermediate"
+    },
+    {
+      "id": "exoplanet-watch",
+      "name": "NASA Exoplanet Watch (with EXOTIC)",
+      "organizer": "NASA Jet Propulsion Laboratory (JPL) / NASA Universe of Learning",
+      "participation_type": "Transit observing and cloud/local light-curve reduction with EXOTIC",
+      "equipment_needed": "No telescope required (uses MicroObservatory robotic telescope archival data) or personal backyard telescope",
+      "credit_model": "Observer attribution in the AAVSO Exoplanet Database and co-authorship eligibility on papers using submitted light curves",
+      "url": "https://science.nasa.gov/exoplanets/exoplanet-watch/",
+      "summary": "Enables citizen scientists to reduce exoplanet transit observations using the open-source EXOTIC pipeline and publish updated mid-transit times used by JWST and other missions.",
+      "track": "beginner"
+    },
+    {
+      "id": "tfop-sg1",
+      "name": "TFOP SG1 (Seeing-Limited Photometry)",
+      "organizer": "MIT / Harvard-Smithsonian CfA / NASA TESS Follow-up Observing Program",
+      "participation_type": "Targeted ground-based transit confirmation and nearby eclipsing binary (NEB) clearing",
+      "equipment_needed": "Calibrated ground-based imaging telescope (typically >= 11-inch / 0.3 m) and AstroImageJ photometry proficiency",
+      "credit_model": "Co-authorship on TESS discovery papers under TFOP publication policies when contributed observations directly support validation or disposition",
+      "url": "https://tess.mit.edu/followup/",
+      "summary": "Subgroup 1 of TFOP conducts seeing-limited multi-aperture photometry uploaded to ExoFOP-TESS to confirm transits on target and clear blended nearby eclipsing binaries.",
+      "track": "expert"
+    },
+    {
+      "id": "planet-hunters-tess",
+      "name": "Planet Hunters TESS",
+      "organizer": "University of Oxford / Zooniverse Science Team",
+      "participation_type": "Browser-based visual inspection of TESS light curves",
+      "equipment_needed": "Web browser only (no telescope or coding required)",
+      "credit_model": "Citizen-scientist co-authorship on discovery papers for volunteers who identify confirmed planets or high-value community TOIs",
+      "url": "https://www.zooniverse.org/projects/nora-dot-eisner/planet-hunters-tess",
+      "summary": "Crowdsources human pattern recognition on TESS 2-minute light curves to catch single transits, long-period planets, and eclipsing multiple systems missed by periodic search pipelines.",
+      "track": "beginner"
+    },
+    {
+      "id": "planet-patrol",
+      "name": "Planet Patrol",
+      "organizer": "NASA Goddard Space Flight Center / SETI Institute / Zooniverse",
+      "participation_type": "Browser-based vetting of TESS target pixel stamps and centroid shifts",
+      "equipment_needed": "Web browser only (no telescope or coding required)",
+      "credit_model": "Acknowledgment and co-authorship on Planet Patrol catalog and vetting papers for top contributing volunteers",
+      "url": "https://www.zooniverse.org/projects/vvkostov/planet-patrol",
+      "summary": "Pairs human visual vetting with machine-learning classifiers to inspect TESS target pixel images and reject blended background eclipsing binaries and instrumental artifacts.",
+      "track": "beginner"
+    },
+    {
+      "id": "openastronomy",
+      "name": "OpenAstronomy",
+      "organizer": "OpenAstronomy Community (Astropy, SunPy, yt, and partner organizations)",
+      "participation_type": "Open-source scientific software engineering, documentation, and bug fixes",
+      "equipment_needed": "Computer with Python/Git development environment",
+      "credit_model": "Public Git commit history, Zenodo software release DOIs, and participation in Google Summer of Code / community contributor listings",
+      "url": "https://openastronomy.org/",
+      "summary": "Connects software engineers and students with open-source astronomy maintainers across core Python libraries and exoplanet analysis tools.",
+      "track": "intermediate"
+    }
+  ],
+  "lab_need_template": {
+    "title": "Register a Verified Lab Engineering Need",
+    "status": "open_for_submissions",
+    "policy_note": "ExoCommons lists zero unverified or fabricated lab requests. Research groups and software maintainers can submit concrete, scoped engineering needs via pull request using this template.",
+    "required_fields": [
+      "Lab or project name and canonical institutional or repository URL",
+      "Named maintainer contact (public GitHub handle or institutional email) who verified the submission",
+      "Specific problem statement tied to a public issue tracker URL or published benchmark",
+      "Target track (beginner, intermediate, or expert) and required technical stack",
+      "Expected deliverable (PR, benchmark dataset, documentation, or test suite) and license",
+      "Attribution and credit model (software citation, Zenodo DOI, or manuscript co-authorship policy)",
+      "Verification date (YYYY-MM-DD) and archival expiry date so stale needs are pruned automatically"
+    ],
+    "acceptance_criteria": [
+      "Submission is authored or explicitly approved in public by a verified maintainer of the named repository or research group",
+      "Links directly to an open public repository, issue, or documentation page",
+      "Describes a falsifiable acceptance test or concrete completion criterion",
+      "Uses neutral, factual language with no subjective ratings of external teams",
+      "Clearly states whether datasets used are public (MAST, Gaia, Exoplanet Archive, ExoFOP) and excludes proprietary data"
+    ]
+  }
+}

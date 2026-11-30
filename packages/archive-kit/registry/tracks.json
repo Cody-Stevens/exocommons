@@ -1,0 +1,190 @@
+{
+  "schema_version": "1.0.0",
+  "tracks": [
+    {
+      "id": "beginner",
+      "title": "Beginner Track: First Validated Exoplanet Data Workflow",
+      "audience": "Students, amateur observers, software engineers new to astronomy, and first-time citizen scientists.",
+      "summary": "Go from zero archive experience to downloading verified planet catalogs and TESS light curves without falling into silent 50-row caps, duplicate planet rows, or BTJD time-offset traps.",
+      "goals": [
+        "Download a clean confirmed-planet sample from NASA Exoplanet Archive `ps` using `WHERE default_flag = 1`.",
+        "Inspect a real TESS SPOC light curve while treating `NaN` cadences as normal spacecraft gaps rather than corrupted files.",
+        "Avoid silent 50-row truncation in `astroquery.vizier` and `astroquery.gaia` by setting `ROW_LIMIT = -1`.",
+        "Verify every downloaded file locally with `exocommons validate` and join an active citizen-science program."
+      ],
+      "recommended_nodes": [
+        "mission-tess",
+        "nasa-exoplanet-archive",
+        "mast-tess",
+        "exofop-tess",
+        "lib-astropy",
+        "lib-lightkurve",
+        "lib-astroquery",
+        "tool-exotic",
+        "cs-planet-hunters-tess",
+        "cs-exoplanet-watch",
+        "cs-exoclock"
+      ],
+      "recommended_recipes": [
+        "nea-ps-default-confirmed",
+        "mast-tess-spoc-lightcurve",
+        "exofop-toi-bulk-pipe",
+        "gaia-dr3-cone-search",
+        "vizier-unlimited-catalog"
+      ],
+      "checklist": [
+        {
+          "step": "Install exocommons-archive locally",
+          "action": "Run `uv venv && uv pip install -e .` in `packages/archive-kit` and verify `exocommons archives` lists all seven archives.",
+          "resource_ref": "packages/archive-kit/README.md"
+        },
+        {
+          "step": "Run your first deduplicated NASA Exoplanet Archive query",
+          "action": "Run recipe `nea-ps-default-confirmed` (`WHERE default_flag = 1`) and validate the downloaded CSV with `exocommons validate --archive nasa-exoplanet-archive --table ps --expected-count <N>`.",
+          "resource_ref": "recipe:nea-ps-default-confirmed"
+        },
+        {
+          "step": "Inspect a TESS SPOC light curve and its QUALITY mask",
+          "action": "Run recipe `mast-tess-spoc-lightcurve`, verify `BTJD + 2457000.0 = BJD_TDB`, and confirm `exocommons validate --archive mast-tess` passes with normal SPOC `NaN` handling.",
+          "resource_ref": "recipe:mast-tess-spoc-lightcurve"
+        },
+        {
+          "step": "Pull ExoFOP-TESS TOIs in one bulk pipe-delimited request",
+          "action": "Run recipe `exofop-toi-bulk-pipe` and inspect `TFOPWG Disposition` codes (`CP`, `KP`, `PC`, `FP`) instead of scraping individual TOI web pages.",
+          "resource_ref": "recipe:exofop-toi-bulk-pipe"
+        },
+        {
+          "step": "Pick a real citizen-science entry point",
+          "action": "Try visual transit search on Planet Hunters TESS or transit reduction with EXOTIC through NASA Exoplanet Watch or ExoClock.",
+          "resource_ref": "program:exoplanet-watch"
+        }
+      ]
+    },
+    {
+      "id": "intermediate",
+      "title": "Intermediate Track: Multi-Archive Cross-Matching, Vetting & Cloud Access",
+      "audience": "Graduate students, research software engineers, advanced citizen observers, and developers building exoplanet data pipelines.",
+      "summary": "Combine TESS FFI cutouts via AWS S3, Gaia DR3 astrometric binarity flags, SIMBAD batch cross-matching, and false-positive vetting with reproducible provenance receipts.",
+      "goals": [
+        "Offload bulk TESS FFI cutouts from STScI on-premise servers to public AWS S3 via `Tesscut.enable_cloud_dataset(provider='AWS')`.",
+        "Batch SIMBAD and Gaia queries cleanly with mirror failover and client-side token-bucket pacing.",
+        "Avoid PDCSAP crowding (`CROWDSAP`) double-correction and distinguish `ps` from non-self-consistent `pscomppars`.",
+        "Run false-positive vetting using Gaia DR3 background stars in TRICERATOPS before relying on Padova TRILEGAL CGI calls."
+      ],
+      "recommended_nodes": [
+        "mission-tess",
+        "mission-gaia",
+        "mission-jwst",
+        "mast-tess",
+        "gaia-tap",
+        "cds-simbad",
+        "cds-vizier",
+        "padova-trilegal",
+        "lib-pyvo",
+        "tool-triceratops",
+        "tool-tls",
+        "tool-astroimagej",
+        "gap-blended-fp-vetting",
+        "gap-ephemeris-drift"
+      ],
+      "recommended_recipes": [
+        "nea-pscomppars-overview",
+        "mast-tesscut-aws-cloud",
+        "exofop-toi-curl-snapshot",
+        "simbad-batch-tap-upload",
+        "trilegal-cached-gaia-fallback"
+      ],
+      "checklist": [
+        {
+          "step": "Enable AWS S3 cloud dataset access for TESScut",
+          "action": "Run recipe `mast-tesscut-aws-cloud` with `Tesscut.enable_cloud_dataset(provider='AWS')` and validate the resulting FITS cutout with `exocommons validate`.",
+          "resource_ref": "recipe:mast-tesscut-aws-cloud"
+        },
+        {
+          "step": "Audit Gaia DR3 companions and RUWE around your target",
+          "action": "Run recipe `gaia-dr3-cone-search`, flag hosts with `ruwe > 1.4` or nearby bright stars inside the 21-arcsec TESS pixel scale, and check epoch propagation from J2016.0.",
+          "resource_ref": "recipe:gaia-dr3-cone-search"
+        },
+        {
+          "step": "Replace per-star SIMBAD loops with batched TAP queries and mirror failover",
+          "action": "Run recipe `simbad-batch-tap-upload` using `ArchivePacer('cds-simbad').execute_with_failover(...)` to avoid the ~6 req/s IP block.",
+          "resource_ref": "recipe:simbad-batch-tap-upload"
+        },
+        {
+          "step": "Vet candidate blends without hammering Padova TRILEGAL",
+          "action": "Follow recipe `trilegal-cached-gaia-fallback` so TRICERATOPS uses real Gaia DR3 stars by default and caches any rare synthetic TRILEGAL tile locally.",
+          "resource_ref": "recipe:trilegal-cached-gaia-fallback"
+        },
+        {
+          "step": "Generate an auditable provenance receipt for your dataset",
+          "action": "Run `exocommons receipt` on each snapshot to record SHA-256, UTC access time, row counts, archive DOI, and separate AAS Journal vs NASA SPD-41a citation sections.",
+          "resource_ref": "recipe:exofop-toi-curl-snapshot"
+        }
+      ]
+    },
+    {
+      "id": "expert",
+      "title": "Domain Expert Track: Deterministic Bulk Harvests, Precision Modeling & CI Verification",
+      "audience": "Exoplanet researchers, pipeline architects, observatory data scientists, and maintainers of numerical transit/retrieval codes.",
+      "summary": "Build fault-tolerant, key-range paginated archive harvests verified against COUNT(*) preflights, enforce sub-ppm float64 transit accuracy, and satisfy publication-grade provenance standards.",
+      "goals": [
+        "Guarantee zero silent truncation across multi-page TAP harvests using `COUNT(*)` preflight checks, `ORDER BY` key-range pagination, and VOTable `QUERY_STATUS` validation.",
+        "Eliminate 69.184 s UTC-to-TDB timing offsets, Gaia TCB/TDB drifts, and improper `pscomppars` parameter mixing in joint fits.",
+        "Verify numerical transit and limb-darkening codes against arbitrary-precision `mpmath` benchmarks (float64 opt-in in JAX, Kipping 2010 supersampling, Kipping 2016 LDC3 audits).",
+        "Publish machine-verifiable receipts aligned with AAS Journal Data Guidelines and NASA SMD Policy SPD-41a."
+      ],
+      "recommended_nodes": [
+        "mission-jwst",
+        "mission-ariel",
+        "mission-plato",
+        "mission-rubin-lsst",
+        "lib-jaxoplanet",
+        "tool-batman",
+        "tool-squishyplanet",
+        "tool-exofastv2",
+        "tool-petitradtrans",
+        "tool-poseidon",
+        "tool-ldc3",
+        "lab-cool-worlds",
+        "lab-tfop",
+        "lab-nexsci",
+        "gap-followup-allocation",
+        "gap-stellar-activity-rv",
+        "gap-atmospheric-opacity"
+      ],
+      "recommended_recipes": [
+        "nea-tap-keyrange-paginate",
+        "mast-caom-curl-vosi",
+        "gaia-dr3-async-keyrange",
+        "vizier-tap-adql-mirror"
+      ],
+      "checklist": [
+        {
+          "step": "Probe VOSI availability before batch pipeline runs",
+          "action": "Check each TAP service's `vosi_availability_url` (for example recipe `mast-caom-curl-vosi`) and fail fast or switch mirrors during scheduled maintenance.",
+          "resource_ref": "recipe:mast-caom-curl-vosi"
+        },
+        {
+          "step": "Replace OFFSET with deterministic key-range pagination",
+          "action": "Use `build_count_query` and `build_keyrange_query` (`ORDER BY pl_name` or `ORDER BY source_id`) from `exocommons_archive.pacing` as shown in `nea-tap-keyrange-paginate` and `gaia-dr3-async-keyrange`.",
+          "resource_ref": "recipe:nea-tap-keyrange-paginate"
+        },
+        {
+          "step": "Enforce protocol-level validation in CI and ingestion pipelines",
+          "action": "Run `exocommons validate --json` on every VOTable, CSV/TSV, and FITS ingest to catch `QUERY_STATUS=OVERFLOW`, HTML proxy errors, missing `CHECKSUM`/`DATASUM`, and UTC/TDB ambiguity.",
+          "resource_ref": "recipe:vizier-tap-adql-mirror"
+        },
+        {
+          "step": "Audit numerical precision and crowding assumptions",
+          "action": "Verify `jax_enable_x64=True`, Kipping (2010) exposure supersampling for long cadences, Kipping (2016) LDC3 boundaries, and non-double-corrected `PDCSAP_FLUX`.",
+          "resource_ref": "api:benchmarks"
+        },
+        {
+          "step": "Attach dual-compliant provenance receipts to releases and manuscripts",
+          "action": "Generate JSON + Markdown receipts via `exocommons receipt` keeping AAS Journal Data Guidelines citations distinct from NASA SMD Policy SPD-41a open-data archiving requirements.",
+          "resource_ref": "cli:receipt"
+        }
+      ]
+    }
+  ]
+}
