@@ -18,6 +18,7 @@ import numpy as np
 from scipy.ndimage import median_filter
 
 from exocommons_harness.exposure_bench import OrbitConfig, sky_separation_circular
+from exocommons_harness.source_meta import resolve_source_location
 from exocommons_harness.transit_diff import mandel_agol_f64
 
 CROWDSAP_GRID: tuple[float, ...] = (0.50, 0.70, 0.85, 0.92, 0.98)
@@ -31,14 +32,14 @@ QUALITY_DOWNLINK_GAP = 1 << 7   # Bit 7 (128): Discontinuity / orbit gap
 def compute_crowding_double_correction(
     crowdsap_values: tuple[float, ...] = CROWDSAP_GRID,
     true_depth_ppm: float = 1000.0,
-) -> list[dict[str, float]]:
+) -> list[dict[str, Any]]:
     """Quantify transit depth and radius inflation when PDCSAP flux is divided by CROWDSAP twice.
 
     SPOC PDCSAP flux already removes the (1 - CROWDSAP) contaminating aperture flux.
     Dividing a PDCSAP transit depth by CROWDSAP a second time inflates the depth by
     1 / CROWDSAP and the inferred planet radius by (1 / sqrt(CROWDSAP) - 1).
     """
-    rows: list[dict[str, float]] = []
+    rows: list[dict[str, Any]] = []
     for c in crowdsap_values:
         if not (0.0 < c <= 1.0):
             raise ValueError("CROWDSAP must lie in (0, 1].")
@@ -46,6 +47,7 @@ def compute_crowding_double_correction(
         radius_bias_pct = (1.0 / float(np.sqrt(c)) - 1.0) * 100.0
         rows.append(
             {
+                "id": f"{float(c):.2f}",
                 "crowdsap": round(float(c), 4),
                 "true_depth_ppm": round(float(true_depth_ppm), 2),
                 "double_corrected_depth_ppm": round(float(double_depth), 1),
@@ -340,21 +342,50 @@ def run_vetting_diagnostics(seed: int = 20261130) -> dict[str, Any]:
         and trilegal_res["background_density_per_arcmin2"] > 0.0
     )
 
+    spoc_source = resolve_source_location(analyze_spoc_light_curve)
+    crowding_source = resolve_source_location(compute_crowding_double_correction)
+    neb_source = resolve_source_location(neb_diluted_depth_ppm)
+    trilegal_source = resolve_source_location(query_trilegal_with_fallback)
+
     checks = [
         {
             "id": "spoc_nan_gap_handling",
             "name": "SPOC NaN cadence gap preservation",
             "status": "pass" if nan_ok else "fail",
+            "gate_kind": "reference",
             "summary": (
                 f"Preserved {spoc_stats['nan_count']} normal SPOC NaN cadences "
                 f"({spoc_stats['nan_fraction'] * 100:.2f}% of {spoc_stats['total_cadences']}) "
                 f"without false corruption alerts or zero-fill bias."
             ),
+            "source": dict(spoc_source),
+            "related_nodes": ["tool-exocommons-harness", "mission-tess", "mast-tess", "lib-lightkurve"],
+            "related_archives": ["mast-tess"],
+            "explainer": {
+                "beginner": (
+                    "Real TESS light-curve files always include missing values (NaNs) whenever the "
+                    "spacecraft pauses observing to beam data back to Earth. Those gaps are normal, "
+                    "not broken files. Filling NaNs with zeros would create huge fake dips; this "
+                    "check confirms our pipeline skips them cleanly without raising a false alarm."
+                ),
+                "intermediate": (
+                    "Verifies that normal SPOC orbit downlink gaps (~1.2 days per 13.7-day orbit) "
+                    "and ~1.5% scattered NaN cadences are masked with np.isfinite(flux) rather than "
+                    "rejected as corrupt FITS downloads or zero-filled before detrending."
+                ),
+                "expert": (
+                    "Validates finite-cadence masking on a synthetic 27.4 d, 120 s SPOC sector "
+                    "light curve containing a 1.2 d QUALITY bit-7 (128) downlink gap and 1.5% "
+                    "scattered NaNs, confirming non-zero NaN retention (1% to 25% expected range) "
+                    "per EXP-TESS-ARC-ICD-TM-0014-Rev-F."
+                ),
+            },
         },
         {
             "id": "spoc_momentum_dump_recovery",
             "name": "Momentum-dump QUALITY mask & 250 ppm transit recovery",
             "status": "pass" if recovery_ok else "fail",
+            "gate_kind": "reference",
             "summary": (
                 f"Masking {spoc_stats['desat_flagged_count']} QUALITY=32 desaturation cadences "
                 f"reduced OOT RMS from {spoc_stats['rms_unfiltered_ppm']:.1f} to "
@@ -362,41 +393,190 @@ def run_vetting_diagnostics(seed: int = 20261130) -> dict[str, Any]:
                 f"{spoc_stats['recovered_depth_ppm']:.1f} +/- {spoc_stats['depth_stderr_ppm']:.1f} ppm "
                 f"(injected 250.0 ppm, SNR={spoc_stats['recovery_snr']:.1f})."
             ),
+            "source": dict(spoc_source),
+            "related_nodes": ["tool-exocommons-harness", "mission-tess", "mast-tess", "lib-lightkurve"],
+            "related_archives": ["mast-tess"],
+            "explainer": {
+                "beginner": (
+                    "Every few days TESS fires its thrusters to unwind its spinning reaction wheels, "
+                    "briefly jittering the camera and causing bright spikes in starlight. The data "
+                    "file marks those moments with a QUALITY flag (bit 5, value 32). Filtering out "
+                    "those flagged points cuts the noise and lets us cleanly recover a faint 250 ppm "
+                    "injected planet dip."
+                ),
+                "intermediate": (
+                    "Demonstrates filtering TESS SPOC QUALITY bit 5 (32, reaction-wheel "
+                    "desaturation) before sliding-median detrending and matched-filter transit "
+                    "recovery. Removing flagged cadences drops out-of-transit RMS and recovers the "
+                    "injected 250 ppm transit at high SNR in the presence of AR(1) red noise."
+                ),
+                "expert": (
+                    "Synthetic 27.4 d 2-min sector injection-recovery test with AR(1) red noise "
+                    "(tau = 6 h, sigma = 65 ppm), white noise (90 ppm), three 1800 ppm QUALITY=32 "
+                    "desaturation spikes, and a P = 4.2 d, b = 0.35, 250 ppm quadratic transit. "
+                    "Evaluates Pont et al. (2006) duration-binned OOT uncertainty and requires "
+                    "strict RMS reduction, SNR >= 10, and recovery within max(40 ppm, 4 sigma)."
+                ),
+            },
         },
         {
             "id": "pdcsap_crowding_double_correction",
             "name": "PDCSAP CROWDSAP double-correction bias audit",
             "status": "warn",
+            "gate_kind": "pitfall",
             "summary": (
                 f"Re-applying CROWDSAP to already-corrected PDCSAP flux inflates a 1000 ppm "
                 f"transit to {row_85['double_corrected_depth_ppm']:.1f} ppm (+{row_85['radius_bias_pct']:.2f}% R_p) "
                 f"at CROWDSAP=0.85 and {row_50['double_corrected_depth_ppm']:.1f} ppm "
                 f"(+{row_50['radius_bias_pct']:.2f}% R_p) at CROWDSAP=0.50."
             ),
+            "source": dict(crowding_source),
+            "related_nodes": [
+                "tool-exocommons-harness",
+                "mission-tess",
+                "mast-tess",
+                "tool-triceratops",
+                "gap-blended-fp-vetting",
+            ],
+            "related_archives": ["mast-tess"],
+            "explainer": {
+                "beginner": (
+                    "TESS pixels are wide, so light from neighbor stars often mixes into your target "
+                    "star's light curve. The cleaned PDCSAP column already subtracts that extra "
+                    "neighbor light using the CROWDSAP factor. If you apply CROWDSAP a second time, "
+                    "you make the planet look 8.5% to 41.4% larger than it actually is."
+                ),
+                "intermediate": (
+                    "Audit warning: SPOC PDCSAP_FLUX already corrects both CROWDSAP (crowding) and "
+                    "FLFRCSAP (aperture flux fraction). Only apply a CROWDSAP dilution factor when "
+                    "using raw SAP_FLUX or custom FFI photometry; never divide PDCSAP transit depths "
+                    "by CROWDSAP again."
+                ),
+                "expert": (
+                    "Quantifies systematic depth inflation (delta_obs / CROWDSAP) and implied "
+                    "radius bias (1 / sqrt(CROWDSAP) - 1) across CROWDSAP in {0.50, 0.70, 0.85, "
+                    "0.92, 0.98} for a 1000 ppm transit when CROWDSAP is mistakenly re-applied to "
+                    "SPOC PDCSAP_FLUX (EXP-TESS-ARC-ICD-TM-0014-Rev-F)."
+                ),
+            },
         },
         {
             "id": "neb_dilution_sensitivity",
             "name": "Nearby eclipsing binary (NEB) aperture dilution bound",
             "status": "pass" if neb_ok else "fail",
+            "gate_kind": "reference",
             "summary": (
                 f"A 50% intrinsic EB at Delta_m=6.5 inside the TESS aperture dilutes to "
                 f"{neb_6p5:.1f} ppm; companions up to Delta_m={max_dmag_250:.2f} mag can mimic "
                 f"a 250 ppm planetary transit."
             ),
+            "source": dict(neb_source),
+            "related_nodes": [
+                "tool-exocommons-harness",
+                "mission-tess",
+                "tool-triceratops",
+                "tool-astroimagej",
+                "gap-blended-fp-vetting",
+            ],
+            "related_archives": ["mast-tess", "gaia-tap", "exofop-tess"],
+            "explainer": {
+                "beginner": (
+                    "A pair of faint stars orbiting and eclipsing each other nearby in the sky can "
+                    "leak into a TESS pixel and impersonate a small planet around a bright star. "
+                    "Even a neighbor 6.5 magnitudes fainter (nearly 400 times dimmer!) can create a "
+                    "1,250 ppm fake dip, and a star 8.3 magnitudes fainter can mimic a 250 ppm planet."
+                ),
+                "intermediate": (
+                    "Computes the exact flux-dilution bound for a 50% intrinsic eclipsing binary "
+                    "blended inside a TESS aperture: Delta_m = 6.5 produces 1,252.8 ppm, and "
+                    "companions down to Delta_m = 8.25 mag must be cleared with Gaia DR3, "
+                    "TRICERATOPS, or TFOP SG1 ground photometry to rule out a 250 ppm impostor."
+                ),
+                "expert": (
+                    "Evaluates apparent diluted depth delta_app = delta_EB * 10^(-0.4 Delta_m) / "
+                    "(1 + 10^(-0.4 Delta_m)) and the inverse maximum mimicking contrast Delta_m_max "
+                    "for delta_EB = 0.5, verifying both forward (1252.8 ppm at Delta_m = 6.5) and "
+                    "inverse (Delta_m_max = 8.25 mag for 250 ppm) bounds."
+                ),
+            },
         },
         {
             "id": "trilegal_unreachable_fallback",
             "name": "TRILEGAL-unreachable graceful fallback",
             "status": "pass" if trilegal_ok else "fail",
+            "gate_kind": "reference",
             "summary": (
                 f"Simulated Padova TRILEGAL timeout caught cleanly with zero crash; "
                 f"fell back to {trilegal_res['source']} "
                 f"({trilegal_res['background_density_per_arcmin2']} stars/arcmin^2) with degraded flag."
             ),
+            "source": dict(trilegal_source),
+            "related_nodes": [
+                "tool-exocommons-harness",
+                "padova-trilegal",
+                "tool-triceratops",
+                "gaia-tap",
+            ],
+            "related_archives": ["padova-trilegal", "gaia-tap"],
+            "explainer": {
+                "beginner": (
+                    "Vetting tools estimate how many faint background stars hide behind a target by "
+                    "querying star catalogs or the Padova TRILEGAL galaxy model. Because the TRILEGAL "
+                    "web server frequently times out under load, this test checks that our fallback "
+                    "code catches a timeout cleanly and switches to a backup estimate with a warning "
+                    "flag instead of crashing."
+                ),
+                "intermediate": (
+                    "Tests offline fault tolerance when Padova TRILEGAL CGI times out: "
+                    "query_trilegal_with_fallback catches TimeoutError/ConnectionError without "
+                    "crashing and returns a deterministic Galactic-latitude prior with "
+                    "degraded_fallback=True. In production TRICERATOPS, prefer real Gaia DR3 "
+                    "background stars over live TRILEGAL calls."
+                ),
+                "expert": (
+                    "Deterministic transport-injected timeout check against the Padova TRILEGAL "
+                    "CGI endpoint (Girardi et al. 2005) verifying zero unhandled exceptions, "
+                    "explicit degraded_fallback=True provenance tagging, and smooth exponential "
+                    "disk prior density fallback (no live external network call performed)."
+                ),
+            },
         },
     ]
 
     return {
+        "source": resolve_source_location(run_vetting_diagnostics),
+        "related_nodes": [
+            "tool-exocommons-harness",
+            "mission-tess",
+            "mast-tess",
+            "exofop-tess",
+            "tool-triceratops",
+            "padova-trilegal",
+            "gap-blended-fp-vetting",
+        ],
+        "related_archives": ["mast-tess", "exofop-tess", "padova-trilegal"],
+        "gate_kind": "reference",
+        "explainer": {
+            "beginner": (
+                "Even with perfect transit equations, real space-telescope files have practical "
+                "quirks: normal missing timestamps during data downlinks, camera thruster spikes, "
+                "light spilled from neighbor stars, and external archive timeouts. These five "
+                "checks verify how ExoCommons handles each one and show how double-correcting "
+                "crowding inflates planet sizes."
+            ),
+            "intermediate": (
+                "Quantifies five TESS SPOC and false-positive vetting behaviors: normal NaN gap "
+                "retention, QUALITY=32 momentum-dump filtering with 250 ppm recovery, PDCSAP "
+                "CROWDSAP double-correction radius bias, blended NEB contrast bounds, and "
+                "graceful fallback when Padova TRILEGAL is unreachable."
+            ),
+            "expert": (
+                "Deterministic vetting diagnostic suite combining analytical crowding/dilution "
+                "relations (CROWDSAP grid and NEB Delta_m bounds), a seeded 27.4 d 2-min SPOC "
+                "injection-recovery simulation (AR(1) red noise + QUALITY bit 5/7 flags), and "
+                "offline transport-injected Padova TRILEGAL timeout resilience."
+            ),
+        },
         "crowding_double_correction": crowding_rows,
         "checks": checks,
     }

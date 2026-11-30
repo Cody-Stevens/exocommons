@@ -1,0 +1,165 @@
+{
+  "schema_version": "1.0.0",
+  "terms": [
+    {
+      "id": "ppm",
+      "term": "ppm",
+      "aliases": ["parts per million"],
+      "beginner": "Parts per million: 1 ppm means a star dimmed by 0.0001%. An Earth-sized planet blocking a Sun-sized star causes about an 84 ppm dip.",
+      "intermediate": "Relative flux unit (1e-6). TESS photometric precision reaches ~60 to 200 ppm/hr on bright stars; model errors above 1 ppm bias shallow transit fits.",
+      "expert": "Fractional flux residual Delta F / F_star in units of 10^-6; standard precision budget unit for occultation forward models and exposure-binning residuals."
+    },
+    {
+      "id": "z",
+      "term": "z (sky-projected separation)",
+      "aliases": ["sky-projected separation", "center-to-center separation"],
+      "beginner": "The on-sky distance between the center of the star and the center of the planet, measured in units of the star's radius. At z = 0 the planet sits dead center; past z = 1 + p the transit is over.",
+      "intermediate": "Dimensionless projected center-to-center separation d(t) / R_* evaluated along the orbit. Critical branch boundaries occur at z = 0, z = p, z = 1 - p (2nd/3rd contact), and z = 1 + p (1st/4th contact).",
+      "expert": "Sky-plane separation z(t) = (r(t)/R_*) sqrt(1 - sin^2(f + omega) sin^2(i)) in stellar radii; parameterizes all 11 Mandel & Agol (2002) analytic cases and elliptic moduli m(z, p)."
+    },
+    {
+      "id": "p",
+      "term": "p (radius ratio)",
+      "aliases": ["radius ratio", "Rp/R*", "Rp/Rs"],
+      "beginner": "The planet's radius divided by its star's radius (R_p / R_*). A Jupiter-sized planet around a Sun-sized star has p near 0.1 (blocking ~1% of the light), while an Earth-sized planet has p near 0.009.",
+      "intermediate": "Dimensionless occultor-to-star radius ratio R_p / R_*. Uniform-disk transit depth equals p^2; limb darkening slightly deepens central transits and shallows grazing transits.",
+      "expert": "Radius ratio p = R_p / R_* governing geometric depth p^2, contact boundaries z = |1 - p| and 1 + p, and numerical conditioning for terrestrial scales (p <= 10^-3) or eclipsing-binary companions (p >= 0.5)."
+    },
+    {
+      "id": "limb-darkening",
+      "term": "Limb darkening",
+      "aliases": ["stellar limb darkening", "I(mu)"],
+      "beginner": "Stars look brighter at the center of their disk and dimmer near the edge (the limb), because at the edge our line of sight only reaches cooler, higher layers of stellar gas. This rounds off the bottom of a transit dip.",
+      "intermediate": "Radial stellar surface brightness profile I(mu) parameterized as a function of mu = cos(theta) = sqrt(1 - r^2). Quadratic (u1, u2) and 3-parameter Sing (c2, c3, c4) laws are standard in TESS, Kepler, and JWST fits.",
+      "expert": "Emergent specific intensity ratio I(mu)/I(1) across foreshortening cosine mu = sqrt(1 - r^2), physically constrained by I(mu) >= 0 and dI/dmu >= 0 for mu in [0, 1] (Kipping 2013, 2016)."
+    },
+    {
+      "id": "float32",
+      "term": "float32",
+      "aliases": ["single precision", "binary32", "FP32"],
+      "beginner": "Standard 32-bit computer decimal arithmetic that keeps only about 7 significant digits. When subtracting two almost identical brightness numbers near 1.0, float32 loses precision and can swamp a rocky-planet transit.",
+      "intermediate": "IEEE-754 single-precision floating point (24-bit significand, unit roundoff ~1.19e-7). Default dtype in JAX unless jax.config.update('jax_enable_x64', True) is called before model compilation.",
+      "expert": "IEEE-754 binary32 (eps = 2^-23 ~ 1.19e-7, ~0.12 ppm ULP at F = 1). Amplifies subtractive cancellation in elliptic-integral transit equations up to >10^5 ppm near z = p and ~49 ppm at p = 10^-3."
+    },
+    {
+      "id": "cadence",
+      "term": "Cadence",
+      "aliases": ["exposure time", "integration time", "binning"],
+      "beginner": "How long a telescope integrates light for each brightness data point, such as 20 seconds, 2 minutes, 10 minutes, or 30 minutes (1800 seconds). Longer cadences blur rapid changes during transit entry and exit.",
+      "intermediate": "Effective integration duration dt per photometric timestamp (e.g., TESS 20 s / 120 s target files, TESS FFI 1800 s / 600 s / 200 s, Kepler long cadence 1765.5 s ~ 1800 s). Long cadences require exposure-integrated forward models.",
+      "expert": "Finite integration window Delta t over which observed flux equals the time average (1 / Delta t) integral_{t - Delta t / 2}^{t + Delta t / 2} F(z(t')) dt', smearing ingress/egress and biasing inferred b and a/R_* if unmodeled (Kipping 2010)."
+    },
+    {
+      "id": "supersampling",
+      "term": "Supersampling",
+      "aliases": ["resampling", "Kipping 2010", "sub-exposure sampling"],
+      "beginner": "Splitting each telescope exposure into several evenly spaced sub-steps (say N = 7 to 21) and averaging the predicted starlight across them, so the model matches the motion blur of a real 10- or 30-minute exposure.",
+      "intermediate": "Evaluating the instantaneous transit model at N symmetrically spaced sub-timestamps per cadence (Kipping 2010 Eq. 36) and averaging them. Set supersample_factor >= 7 (or 11 to 21) for 600 s and 1800 s cadences.",
+      "expert": "Midpoint Riemann quadrature over [t_k - Delta t/2, t_k + Delta t/2] at offsets ((j + 0.5)/N - 0.5) Delta t (Kipping 2010, MNRAS 408, 1758). Converges monotonically in N; reduces 1800 s high-impact error from 1,024 ppm (N=1) to 1.24 ppm (N=21)."
+    },
+    {
+      "id": "pdcsap",
+      "term": "PDCSAP",
+      "aliases": ["PDCSAP_FLUX", "Pre-search Data Conditioning SAP"],
+      "beginner": "The cleaned brightness column in NASA TESS and Kepler light-curve files. NASA's SPOC pipeline removes instrumental drift and neighbor-star light (crowding) from raw aperture flux to produce PDCSAP.",
+      "intermediate": "Pre-search Data Conditioning Simple Aperture Photometry (`PDCSAP_FLUX` in SPOC FITS files). Already corrects for co-trending basis vector systematics, `CROWDSAP` crowding dilution, and `FLFRCSAP` aperture loss.",
+      "expert": "SPOC PDC-MAP corrected flux time series (Stumpe et al. 2012; Smith et al. 2012; TESS ICD EXP-TESS-ARC-ICD-TM-0014-Rev-F) with `(1 - CROWDSAP)` contaminating flux subtracted and scaled by `FLFRCSAP`; must not be re-corrected by `CROWDSAP`."
+    },
+    {
+      "id": "crowdsap",
+      "term": "CROWDSAP",
+      "aliases": ["crowding metric", "aperture crowding"],
+      "beginner": "A number between 0 and 1 in TESS file headers showing what fraction of the light in the pixel box came from your target star rather than nearby neighbor stars. A value of 0.85 means 15% came from neighbors.",
+      "intermediate": "SPOC FITS `LIGHTCURVE` header keyword giving the ratio of target-star flux to total flux in the optimal photometric aperture. Already applied in `PDCSAP_FLUX`; applying it a second time inflates planet radii by `1 / sqrt(CROWDSAP) - 1`.",
+      "expert": "Aperture crowding fraction `f_target / f_total` computed from the TIC/PRF model in SPOC. Double-correcting `PDCSAP_FLUX` divides depth by `CROWDSAP` twice, biasing a 1000 ppm depth to 1176.5 ppm (+8.47% R_p) at CROWDSAP = 0.85 and 2000.0 ppm (+41.42% R_p) at 0.50."
+    },
+    {
+      "id": "bjd-tdb",
+      "term": "BJD_TDB",
+      "aliases": ["BJD_TDB", "Barycentric Julian Date"],
+      "beginner": "The gold-standard clock for exoplanet timing. It converts timestamps to when the starlight would reach the center of mass of our Solar System (removing Earth's orbital light-travel shift) on a smooth atomic time scale with no leap-second jumps.",
+      "intermediate": "Barycentric Julian Date in Barycentric Dynamical Time (`TIMESYS='TDB'`, `TIMEREF='SOLARSYSTEM'`). Standard frame for combining space and ground transits; TDB currently leads UTC by 69.184 s (37 leap seconds + 32.184 s since 2017-01-01).",
+      "expert": "Barycentric Julian Date on the TDB relativistic coordinate time scale (Eastman, Siverd & Gaudi 2010, PASP 122, 935). Eliminates ~500 s Romer light-travel delays, ~4 s Jupiter/Saturn barycenter shifts, and leap-second discontinuities."
+    },
+    {
+      "id": "btjd",
+      "term": "BTJD",
+      "aliases": ["TESS BJD", "BJD - 2457000"],
+      "beginner": "TESS's shortened timestamp format: full BJD_TDB minus 2,457,000 days. Adding 2,457,000.0 converts TESS light-curve times back to full BJD_TDB so they line up with ExoFOP and ground-telescope epochs.",
+      "intermediate": "Barycentric TESS Julian Date (`BTJD = BJD_TDB - 2457000.0`, encoded in SPOC FITS headers as `BJDREFI = 2457000`, `BJDREFF = 0.0`). Compare with Kepler `BKJD = BJD_TDB - 2454833.0`.",
+      "expert": "Offset barycentric time coordinate `BTJD = BJD_TDB - 2457000.0` preserving float64 precision in TESS SPOC `TIME` columns (`TIMESYS='TDB'`); must be offset-aligned before joint ephemeris fitting with ExoFOP-TESS full-BJD epochs."
+    },
+    {
+      "id": "votable-overflow",
+      "term": "VOTable OVERFLOW",
+      "aliases": ["QUERY_STATUS=OVERFLOW", "TAP truncation"],
+      "beginner": "A quiet warning marker hidden inside astronomical XML table downloads saying the archive hit its row limit and cut off the rest of your results without raising a normal download error.",
+      "intermediate": "IVOA TAP XML sentinel `<INFO name=\"QUERY_STATUS\" value=\"OVERFLOW\"/>` indicating server `MAXREC` or anonymous row caps truncated the result. Detect it with `exocommons validate`, run `COUNT(*)` first, and use key-range pagination (`ORDER BY`).",
+      "expert": "IVOA TAP 1.1 / VOTable 1.3 overflow indicator signaling partial query delivery at server `MAXREC` (e.g., 50,000 rows anonymous on Gaia TAP). Requires `SELECT COUNT(*)` verification and deterministic keyset pagination rather than unstable `OFFSET`."
+    },
+    {
+      "id": "tap-adql",
+      "term": "TAP / ADQL",
+      "aliases": ["TAP", "ADQL", "IVOA TAP"],
+      "beginner": "The standard web protocol (TAP) and SQL-like query language (ADQL) used by NASA, ESA, and CDS star archives so researchers can filter huge sky catalogs on the archive server and download only the rows they need.",
+      "intermediate": "IVOA Table Access Protocol (sync and async HTTP endpoints) paired with Astronomical Data Query Language (SQL extended with geometric functions like `CONTAINS(POINT(...), CIRCLE(...))`). Supported by `pyvo` and `astroquery`.",
+      "expert": "IVOA TAP 1.1 + ADQL 2.0/2.1 standardized relational query stack with VOSI `/availability` and `/capabilities` metadata, UWS asynchronous job execution, `TAP_UPLOAD` batch cross-matching, and VOTable/CSV output serialization."
+    },
+    {
+      "id": "fpp",
+      "term": "FPP (False-Positive Probability)",
+      "aliases": ["false-positive probability", "NFPP"],
+      "beginner": "The estimated chance (from 0 to 1) that a planet-like dip in starlight is actually caused by something else, such as an eclipsing pair of stars. A very low FPP (typically under 1.5%) helps statistically validate a candidate as a real planet.",
+      "intermediate": "Bayesian probability that a transit signal arises from an astrophysical false positive (bound or background eclipsing binary) rather than a transiting planet. Tools like TRICERATOPS also report NFPP (Nearby False-Positive Probability) from resolved Gaia neighbors.",
+      "expert": "Posterior astrophysical false-positive probability `FPP = 1 - P(planet | D)` marginalized over planet, EB, HEB, and BEB priors conditioned on light-curve morphology, contrast curves, and Gaia DR3 / TRILEGAL field densities (Morton 2012; Giacalone et al. 2021)."
+    },
+    {
+      "id": "ldc3",
+      "term": "LDC3",
+      "aliases": ["Kipping 2016 LDC3", "3-parameter limb darkening"],
+      "beginner": "A 3D coordinate trick invented by David Kipping (2016) that lets computers sample random numbers in a simple 0-to-1 cube and turn them into realistic 3-parameter stellar shading curves almost every time (~98.2% valid).",
+      "intermediate": "Unit-cube reparametrization `(alpha_h, alpha_r, alpha_t) in [0, 1]^3 -> (c2, c3, c4)` for the Sing (2009) 3-parameter limb-darkening law. Maintains constant interior Jacobian and `~6.6e-14` float64 round-trip precision, with a ~1.8% invalid sliver near `alpha_h = 1`.",
+      "expert": "Analytic circular-cone approximation (Kipping 2016, MNRAS 455, 1680) to the physically admissible Sing (2009, A&A 505, 891) coefficient manifold; achieves ~98.18% dense mu-grid validity, ~93.97% volume coverage, and protrudes past `c2 + c3 + c4 = 1` (`I(0) = -0.00486`) at `alpha_h = 1`."
+    },
+    {
+      "id": "oracle",
+      "term": "Arbitrary-precision oracle",
+      "aliases": ["reference oracle", "mpmath oracle"],
+      "beginner": "A slow, ultra-accurate reference calculator kept to 50 decimal digits of precision. Rather than guessing which fast transit library is right, ExoCommons measures every fast model against this 50-digit yardstick.",
+      "intermediate": "High-precision `mpmath` numerical reference (`dps = 50` decimal digits) evaluating exact radial circle-circle overlap integrals for quadratic and Sing (2009) limb darkening so fast float64/float32 models can be graded quantitatively in ppm.",
+      "expert": "50-digit `mpmath` reference evaluator combining exact cancellation-free full-annulus integrals with tanh-sinh radial quadrature over `[|z - p|, min(1, z + p)]` using a stable half-angle `atan2` overlap arc (`oracle.py`)."
+    },
+    {
+      "id": "mandel-agol",
+      "term": "Mandel-Agol (2002)",
+      "aliases": ["Mandel-Agol 2002", "analytic transit model"],
+      "beginner": "The classic 2002 set of closed-form equations that predict how much starlight a circular planet blocks as it crosses a limb-darkened star. Most transit-fitting packages descend from these equations.",
+      "intermediate": "Canonical analytic solution for uniform and quadratic limb-darkened transits expressed via complete elliptic integrals K, E, and Pi (Mandel & Agol 2002, ApJ 580, L171). Direct `(q/a) * Pi` evaluation needs care near `z = p`; modern codes use Bulirsch `cel` reformulations (Agol et al. 2020).",
+      "expert": "Piecewise 11-case closed-form occultation integral (Mandel & Agol 2002, ApJ 580, L171) in terms of Legendre complete elliptic integrals K(m), E(m), and Pi(n, m); exhibits removable `inf * 0` poles at `z = p` and `p = 0.5, z = 0.5` unless reformulated via Carlson/Bulirsch `cel` series."
+    },
+    {
+      "id": "ttv",
+      "term": "TTV / Ephemeris drift",
+      "aliases": ["transit timing variation", "O-C", "ephemeris drift"],
+      "beginner": "Shifts in the exact time a planet crosses its star. Real TTVs happen when another planet's gravity tugs on the orbit; ephemeris drift happens when tiny measurement uncertainties in the orbital period pile up over years until predictions miss by hours.",
+      "intermediate": "Observed-minus-Calculated (`O - C`) mid-transit timing residuals. True TTVs reveal companion masses and resonances, while propagated linear ephemeris uncertainty (`sigma_T = sqrt(sigma_T0^2 + N^2 sigma_P^2)`) degrades JWST and Ariel scheduling unless refreshed by ExoClock or Exoplanet Watch.",
+      "expert": "Transit mid-time deviations from a linear ephemeris `T_c(E) = T_0 + E * P`. Distinguishing dynamical TTVs from propagated epoch uncertainty requires strict `BJD_TDB` harmonization (avoiding 69.184 s UTC-to-TDB offsets) and periodic follow-up epochs."
+    },
+    {
+      "id": "impact-parameter",
+      "term": "Impact parameter (b)",
+      "aliases": ["b", "transit impact parameter"],
+      "beginner": "How far off-center a planet's path crosses the star's face, from b = 0 (straight across the equator) to b = 1 (skimming the outer edge). Higher impact parameters make transits shorter and more V-shaped.",
+      "intermediate": "Sky-projected separation at mid-transit in stellar radii (`b = (a/R_*) cos(i)` for circular orbits). Grazing transits occur when `1 - p < b < 1 + p` and experience stronger finite-exposure distortion.",
+      "expert": "Minimum projected star-planet separation `b = (a/R_*) cos(i) (1 - e^2) / (1 + e sin(omega))` at inferior conjunction; strongly covariant with limb darkening and exposure-binning smearing when `b >= 0.8`."
+    },
+    {
+      "id": "ruwe",
+      "term": "RUWE",
+      "aliases": ["Renormalised Unit Weight Error", "Gaia RUWE"],
+      "beginner": "A quality score from Europe's Gaia space telescope checking whether a star moves cleanly like a single star. Values near 1.0 look normal; values above 1.4 warn that a hidden companion star may be wobbling the host and diluting the transit.",
+      "intermediate": "Gaia DR3 Renormalised Unit Weight Error (`ruwe` in `gaiadr3.gaia_source`). Values > 1.4 flag excess astrometric wobble from an unresolved binary companion, which biases host radius and transit depth if ignored.",
+      "expert": "Magnitude- and color-renormalized chi-squared astrometric goodness-of-fit statistic from Gaia DR3 single-star 5-parameter solutions (Lindegren et al. 2021); `ruwe > 1.4` paired with `ipd_frac_multi_peak` and `non_single_star` screens unresolved stellar multiplicity."
+    }
+  ]
+}

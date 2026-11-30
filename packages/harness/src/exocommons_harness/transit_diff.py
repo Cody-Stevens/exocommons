@@ -23,6 +23,7 @@ import numpy as np
 from scipy import special
 
 from exocommons_harness.oracle import DEFAULT_DPS, occultation_flux_quadratic_mp
+from exocommons_harness.source_meta import make_implementation_meta, resolve_source_location
 
 # Precomputed 64-node Gauss-Legendre rule on [-1, 1] mapped to t in [0, pi].
 _GL_NODES_X, _GL_WEIGHTS_X = np.polynomial.legendre.leggauss(64)
@@ -33,6 +34,10 @@ _GL_W_SIN_T = (0.5 * np.pi) * _GL_WEIGHTS_X * _GL_SIN_T
 
 # Scientific accuracy gate threshold (parts per million relative flux).
 ACCURACY_GATE_PPM = 1.0
+
+# Regimes where textbook (q/a)*Pi evaluation in float64 Mandel-Agol (2002)
+# exhibits known near-pole cancellation (deliberate pitfall checks).
+MA_F64_SINGULARITY_REGIMES = frozenset({"inner_tangency_z_eq_p", "large_companion_p05"})
 
 
 def _pi_gr_f64(n_gr: float, m: float) -> float:
@@ -461,52 +466,98 @@ def detect_optional_adapters() -> list[str]:
     return found
 
 
-def _build_optional_model_callables() -> list[tuple[str, str, Callable[[np.ndarray, float, float, float], np.ndarray]]]:
-    """Construct callables for optional installed transit packages (batman, jaxoplanet)."""
-    adapters: list[tuple[str, str, Callable[[np.ndarray, float, float, float], np.ndarray]]] = []
+def _eval_batman_adapter(z: np.ndarray, p: float, u1: float, u2: float) -> np.ndarray:
+    """Evaluate optional external batman TransitModel adapter on a face-on circular orbit."""
+    import batman  # type: ignore[import-not-found]
+
+    z_arr = np.asarray(z, dtype=np.float64)
+    params = batman.TransitParams()
+    params.t0 = 0.0
+    params.per = 2.0 * np.pi
+    params.rp = float(p)
+    params.a = 100.0
+    params.inc = 90.0
+    params.ecc = 0.0
+    params.w = 90.0
+    params.limb_dark = "quadratic"
+    params.u = [float(u1), float(u2)]
+    t = np.arcsin(np.clip(z_arr / params.a, -1.0, 1.0))
+    model = batman.TransitModel(params, t)
+    return np.asarray(model.light_curve(params), dtype=np.float64)
+
+
+def _eval_jaxoplanet_adapter(z: np.ndarray, p: float, u1: float, u2: float) -> np.ndarray:
+    """Evaluate optional external jaxoplanet quadratic limb-darkening light_curve adapter."""
+    from jaxoplanet.core.limb_dark import light_curve  # type: ignore[import-not-found]
+
+    z_arr = np.asarray(z, dtype=np.float64)
+    return 1.0 + np.asarray(light_curve([float(u1), float(u2)], z_arr, float(p)), dtype=np.float64)
+
+
+@dataclass(frozen=True)
+class _ModelSpec:
+    name: str
+    dtype: str
+    fn: Callable[[np.ndarray, float, float, float], np.ndarray]
+    impl_obj: Any
+    impl_kind: str
+    upstream_node: str
+
+
+def _build_optional_model_specs() -> list[_ModelSpec]:
+    """Construct model specs for optional installed transit packages (batman, jaxoplanet)."""
+    adapters: list[_ModelSpec] = []
 
     if importlib.util.find_spec("batman") is not None:
         try:
-            import batman  # type: ignore[import-not-found]
+            import batman  # noqa: F401  # type: ignore[import-not-found]
 
-            def _run_batman(z: np.ndarray, p: float, u1: float, u2: float) -> np.ndarray:
-                z_arr = np.asarray(z, dtype=np.float64)
-                # Construct an equivalent face-on circular orbit mapping t -> z(t).
-                params = batman.TransitParams()
-                params.t0 = 0.0
-                params.per = 2.0 * np.pi
-                params.rp = float(p)
-                params.a = 100.0
-                params.inc = 90.0
-                params.ecc = 0.0
-                params.w = 90.0
-                params.limb_dark = "quadratic"
-                params.u = [float(u1), float(u2)]
-                # For small sin(t) = z / a: t = arcsin(z / a)
-                t = np.arcsin(np.clip(z_arr / params.a, -1.0, 1.0))
-                model = batman.TransitModel(params, t)
-                return np.asarray(model.light_curve(params), dtype=np.float64)
-
-            adapters.append(("batman", "f64", _run_batman))
+            adapters.append(
+                _ModelSpec(
+                    name="batman",
+                    dtype="f64",
+                    fn=_eval_batman_adapter,
+                    impl_obj=_eval_batman_adapter,
+                    impl_kind="external_adapter",
+                    upstream_node="tool-batman",
+                )
+            )
         except Exception:
             pass
 
     if importlib.util.find_spec("jaxoplanet") is not None:
         try:
             import jax  # type: ignore[import-not-found]
-            from jaxoplanet.core.limb_dark import light_curve  # type: ignore[import-not-found]
-
-            def _run_jaxoplanet(z: np.ndarray, p: float, u1: float, u2: float) -> np.ndarray:
-                z_arr = np.asarray(z, dtype=np.float64)
-                res = 1.0 + np.asarray(light_curve([float(u1), float(u2)], z_arr, float(p)), dtype=np.float64)
-                return res
+            from jaxoplanet.core.limb_dark import light_curve  # noqa: F401  # type: ignore[import-not-found]
 
             dtype_tag = "f64" if jax.config.jax_enable_x64 else "f32"
-            adapters.append(("jaxoplanet", dtype_tag, _run_jaxoplanet))
+            adapters.append(
+                _ModelSpec(
+                    name="jaxoplanet",
+                    dtype=dtype_tag,
+                    fn=_eval_jaxoplanet_adapter,
+                    impl_obj=_eval_jaxoplanet_adapter,
+                    impl_kind="external_adapter",
+                    upstream_node="lib-jaxoplanet",
+                )
+            )
         except Exception:
             pass
 
     return adapters
+
+
+def _model_gate_kind(model_name: str, dtype_tag: str, regime_id: str) -> str:
+    """Classify each (model, regime) evaluation as a reference gate or known pitfall demo."""
+    if model_name == "gauss_legendre_f64":
+        return "reference"
+    if model_name == "mandel_agol_f32":
+        return "pitfall"
+    if model_name == "mandel_agol_f64":
+        return "pitfall" if regime_id in MA_F64_SINGULARITY_REGIMES else "reference"
+    if model_name == "jaxoplanet" and dtype_tag == "f32":
+        return "pitfall"
+    return "reference"
 
 
 @dataclass(frozen=True)
@@ -518,6 +569,8 @@ class PathologicalRegime:
     u1: float
     u2: float
     z_points: tuple[float, ...]
+    related_nodes: tuple[str, ...]
+    explainer: dict[str, str]
 
 
 def build_pathological_regimes() -> list[PathologicalRegime]:
@@ -527,10 +580,31 @@ def build_pathological_regimes() -> list[PathologicalRegime]:
             id="center_z0",
             label="Exact center (z = 0)",
             p=0.1,
-            z_description="z = 0 and micro-offset neighborhood [0, 1e-12, 1e-8]",
+            z_description="z = 0 and micro-offset neighborhood [0, 1e-12, 1e-8, 1e-5]",
             u1=0.3,
             u2=0.2,
             z_points=(0.0, 1e-12, 1e-8, 1e-5),
+            related_nodes=("tool-exocommons-harness", "tool-batman", "lib-jaxoplanet"),
+            explainer={
+                "beginner": (
+                    "The planet sits directly in front of the center of the star (separation z = 0) "
+                    "and then shifts by tiny steps away from center. Because the overlap is a clean "
+                    "circle inside the bright stellar core, all three in-repo reference formulas stay "
+                    "well below 1 part per million (ppm) error here."
+                ),
+                "intermediate": (
+                    "Checks the z = 0 special branch and its immediate micro-offset neighborhood "
+                    "(z up to 1e-5) for p = 0.1. Poorly guarded elliptic-integral code can divide by "
+                    "z = 0 or jump discontinuously between the z == 0 shortcut and the general branch; "
+                    "both float64 reference models stay at 0.0 ppm error."
+                ),
+                "expert": (
+                    "Verifies continuity between the exact central occultation branch "
+                    "I_lin(0) = (2/3)(1 - (1 - p^2)^(3/2)) and the Case 9 interior elliptic-integral "
+                    "branch at z in {0, 1e-12, 1e-8, 1e-5} for p = 0.1, u1 = 0.3, u2 = 0.2 against "
+                    "the 50-digit mpmath oracle."
+                ),
+            },
         ),
         PathologicalRegime(
             id="inner_tangency_z_eq_p",
@@ -552,6 +626,31 @@ def build_pathological_regimes() -> list[PathologicalRegime]:
                 0.1 + 1e-7,
                 0.1 + 1e-5,
             ),
+            related_nodes=("tool-exocommons-harness", "tool-batman", "lib-jaxoplanet"),
+            explainer={
+                "beginner": (
+                    "At z = p, the planet's outer rim touches the exact center of the star. "
+                    "Classic textbook transit equations divide by (z - p)^2, which shrinks toward "
+                    "zero right here. In ExoCommons' in-repo single-precision (float32) model, that "
+                    "creates a massive 100,962 ppm error spike; even our textbook float64 version "
+                    "spikes to 12.4 ppm, while 64-node Gauss-Legendre integration avoids the division "
+                    "and stays at 0.0 ppm."
+                ),
+                "intermediate": (
+                    "Stresses the elliptic Pi pole around z = p = 0.1 down to |z - p| = 1e-12. "
+                    "ExoCommons' naive float32 Mandel-Agol implementation collapses to >100,000 ppm, "
+                    "and direct (q/a)*Pi evaluation in float64 peaks at 12.43 ppm. Production JAX/C "
+                    "codes should enable float64 and use Bulirsch cel reformulations (Agol et al. "
+                    "2020) or smooth quadrature like gauss_legendre_f64."
+                ),
+                "expert": (
+                    "As z -> p, a = (z - p)^2 -> 0 and q = p^2 - z^2 = O(|z - p|), causing (q/a)*Pi "
+                    "to form an inf * 0 cancellation in canonical Mandel & Agol (2002) Case 3/9. "
+                    "Direct Carlson R_F/R_J evaluation in mandel_agol_f64_scalar peaks at 12.43 ppm "
+                    "at |z - p| = 1e-12 (0 NaNs), mandel_agol_f32_scalar hits 100,961.6 ppm, and "
+                    "cosine-substituted gauss_legendre_f64 holds 0.0 ppm against the 50-digit oracle."
+                ),
+            },
         ),
         PathologicalRegime(
             id="second_third_contact",
@@ -571,6 +670,26 @@ def build_pathological_regimes() -> list[PathologicalRegime]:
                 0.9 + 1e-6,
                 0.9 + 1e-4,
             ),
+            related_nodes=("tool-exocommons-harness", "tool-batman", "lib-jaxoplanet"),
+            explainer={
+                "beginner": (
+                    "Second and third contact (z = 1 - p) are the exact moments when the planet's "
+                    "entire circle finishes sliding onto the star or begins leaving it. The curve "
+                    "bends sharply at this corner. Both double-precision (float64) models pass with "
+                    "practically zero error, while the in-repo float32 model drifts to 9.3 ppm."
+                ),
+                "intermediate": (
+                    "Tests the ingress-end / egress-start transition at z = 1 - p = 0.9 where the "
+                    "elliptic modulus m -> 1 and K(m) diverges logarithmically. Both float64 models "
+                    "stay <= 1e-6 ppm with 0 NaNs; strict float32 drops to 9.34 ppm."
+                ),
+                "expert": (
+                    "Probes the Case 2 / Case 3 branch seam at z = 1 - p +/- {0, 1e-10, 1e-7, 1e-6, "
+                    "1e-4} where m = (1 - a)/(4 z p) -> 1^- (or its reciprocal in Case 3) and "
+                    "K(m) ~ (1/2) ln(16/(1-m)). Both mandel_agol_f64 and gauss_legendre_f64 match the "
+                    "50-digit oracle within 1e-6 ppm."
+                ),
+            },
         ),
         PathologicalRegime(
             id="first_fourth_contact",
@@ -587,6 +706,26 @@ def build_pathological_regimes() -> list[PathologicalRegime]:
                 1.1 + 1e-9,
                 1.1 + 1e-6,
             ),
+            related_nodes=("tool-exocommons-harness", "tool-batman", "lib-jaxoplanet"),
+            explainer={
+                "beginner": (
+                    "First and fourth contact (z = 1 + p) are the instant the planet's edge first "
+                    "touches the star's outer rim and the instant it clears the star. Just inside "
+                    "that edge, the blocked sliver of starlight is tiny. Float64 formulas track it "
+                    "to 0.0 ppm, whereas float32 rounding adds 6.6 ppm of jitter."
+                ),
+                "intermediate": (
+                    "Verifies smooth limb entry/exit at z = 1 + p = 1.1 down to 1e-9 offsets, where "
+                    "arccos arguments approach +/-1 and sqrt((1 - a)(b - 1)) vanishes. Float64 "
+                    "reference models hold 0.0 ppm; float32 peaks at 6.62 ppm."
+                ),
+                "expert": (
+                    "Evaluates boundary clamping of k0, k1, and vanishing limb-overlap arcs at "
+                    "z = 1 + p +/- {0, 1e-9, 1e-6, 1e-3} (p = 0.1, u1 = 0.3, u2 = 0.2), confirming "
+                    "exact flux = 1.0 for z >= 1 + p and sub-nanoppm continuity just inside contact "
+                    "in float64."
+                ),
+            },
         ),
         PathologicalRegime(
             id="large_companion_p05",
@@ -610,6 +749,29 @@ def build_pathological_regimes() -> list[PathologicalRegime]:
                 1.0,
                 1.499,
             ),
+            related_nodes=("tool-exocommons-harness", "tool-batman", "lib-jaxoplanet", "tool-triceratops"),
+            explainer={
+                "beginner": (
+                    "When a companion is exactly half the star's radius (p = 0.5, typical of a small "
+                    "eclipsing star mimicking a planet), its inner edge touches the star's center at "
+                    "the exact same moment its outer edge touches the star's rim (z = 0.5). That "
+                    "double coincidence makes the textbook float64 formula spike by 3.0 ppm and "
+                    "float32 spike by 26.6 ppm, while Gauss-Legendre stays at 0.000005 ppm."
+                ),
+                "intermediate": (
+                    "Tests the p = 0.5, z = 0.5 triple confluence where z = p and z = 1 - p coincide "
+                    "(common in false-positive eclipsing binary fits). Direct float64 Mandel-Agol "
+                    "spikes to 2.98 ppm near |z - 0.5| = 1e-10, float32 hits 26.59 ppm, and "
+                    "gauss_legendre_f64 stays at 5e-6 ppm."
+                ),
+                "expert": (
+                    "Simultaneous pole confluence (a -> 0 and m -> 1) at p = 0.5, z = 0.5 +/- "
+                    "{0, 1e-10, 1e-7, 1e-5, 1e-4}. Textbook Mandel & Agol (2002) Case 6 exact value "
+                    "1/3 - 4/(9*pi) holds at z == 0.5, but direct Case 2/3 evaluation within 1e-10 "
+                    "of z = 0.5 suffers 2.98 ppm cancellation in float64 (26.59 ppm in float32), "
+                    "whereas cosine-substituted 64-node GL remains <= 5e-6 ppm."
+                ),
+            },
         ),
         PathologicalRegime(
             id="small_terrestrial_p0001",
@@ -628,6 +790,34 @@ def build_pathological_regimes() -> list[PathologicalRegime]:
                 1.0,
                 1.0005,
             ),
+            related_nodes=(
+                "tool-exocommons-harness",
+                "mission-plato",
+                "mission-kepler-k2",
+                "lib-jaxoplanet",
+                "tool-batman",
+            ),
+            explainer={
+                "beginner": (
+                    "A Moon- to Mars-sized planet (p = 0.001, one thousandth of the star's width) "
+                    "dims its star by only about 1.15 ppm. In single precision (float32), rounding "
+                    "error alone reaches 49 ppm, over 40 times larger than the entire planet signal! "
+                    "Both float64 models resolve this tiny dip to better than 0.00001 ppm."
+                ),
+                "intermediate": (
+                    "Demonstrates catastrophic loss of significance for ultra-shallow terrestrial "
+                    "transits (depth ~1.15 ppm at p = 0.001): float32 ULP spacing around flux = 1.0 "
+                    "is ~0.12 ppm and cancellation in elliptic terms pushes mandel_agol_f32 error to "
+                    "49.0 ppm. Always enable float64 (jax_enable_x64=True) for rocky-planet fits."
+                ),
+                "expert": (
+                    "At p = 1e-3 (p^2 = 1e-6, central limb-darkened depth 1.1538 ppm for u1 = 0.3, "
+                    "u2 = 0.2), binary32 evaluation suffers both unit-roundoff quantization (eps ~ "
+                    "1.19e-7) and subtractive cancellation in 1 - (1 - p^2)^(3/2) and Case 2/9 terms, "
+                    "yielding 48.96 ppm peak error vs. <= 3e-6 ppm for mandel_agol_f64 and 0.0 ppm "
+                    "for gauss_legendre_f64."
+                ),
+            },
         ),
         PathologicalRegime(
             id="companion_gt_star_p115",
@@ -647,6 +837,30 @@ def build_pathological_regimes() -> list[PathologicalRegime]:
                 1.8,
                 2.149,
             ),
+            related_nodes=("tool-exocommons-harness", "tool-triceratops", "tool-batman", "lib-jaxoplanet"),
+            explainer={
+                "beginner": (
+                    "Sometimes the transiting object is bigger than the star itself (p = 1.15, such "
+                    "as a larger companion star in an eclipsing binary or a white dwarf eclipsed by "
+                    "a giant planet). At center the star is completely blocked (flux = 0). Float64 "
+                    "models handle total eclipse and limb exit cleanly (<= 0.026 ppm), whereas "
+                    "float32 explodes to 81,939 ppm near z = p."
+                ),
+                "intermediate": (
+                    "Exercises the p > 1 eclipsing-binary branch (total eclipse for z <= p - 1 = 0.15 "
+                    "plus z = p = 1.15 and limb exit up to z = 2.149), which false-positive vetting "
+                    "codes like TRICERATOPS evaluate routinely. Both float64 models pass easily "
+                    "(0.026 ppm for mandel_agol_f64, 0.0 ppm for gauss_legendre_f64), while "
+                    "mandel_agol_f32 spikes to 81,939.3 ppm."
+                ),
+                "expert": (
+                    "Verifies Mandel & Agol (2002) Cases 10/11 (complete occultation z <= p - 1), "
+                    "Case 5 with p > 0.5 (m = 1/(4 p^2)), and Case 2 partial limb overlap at p = 1.15 "
+                    "against the 50-digit oracle. gauss_legendre_f64 holds 0.0 ppm and "
+                    "mandel_agol_f64 holds 0.026 ppm, while strict binary32 mandel_agol_f32 suffers "
+                    "81,939.3 ppm cancellation near z = p = 1.15."
+                ),
+            },
         ),
         PathologicalRegime(
             id="grazing_b095",
@@ -659,6 +873,28 @@ def build_pathological_regimes() -> list[PathologicalRegime]:
                 float(np.sqrt(0.95**2 + x**2))
                 for x in (0.0, 0.05, 0.15, 0.25, 0.35, 0.45, 0.52, 0.55)
             ),
+            related_nodes=("tool-exocommons-harness", "tool-batman", "lib-jaxoplanet", "tool-squishyplanet"),
+            explainer={
+                "beginner": (
+                    "In a grazing transit (impact parameter b = 0.95), the planet only clips the dim "
+                    "outer edge of the star and never fully enters the disk, producing a V-shaped dip. "
+                    "Because brightness changes rapidly near the star's edge, float32 crosses the "
+                    "1.0 ppm error threshold (1.01 ppm), while both float64 models hold 0.0 ppm."
+                ),
+                "intermediate": (
+                    "Tests a realistic V-shaped grazing chord (b = 0.95, p = 0.1, z in [0.95, 1.099]) "
+                    "confined entirely to partial limb overlap where limb darkening is steepest. "
+                    "Float64 models agree with the oracle to 0.0 ppm; float32 breaches the 1.0 ppm "
+                    "gate at 1.01 ppm."
+                ),
+                "expert": (
+                    "Evaluates Case 2 partial-occultation limb-darkening accuracy along a grazing "
+                    "chord z = sqrt(0.95^2 + x^2) where mu = sqrt(1 - r^2) approaches 0 and "
+                    "dI/dr diverges as (1 - r^2)^(-1/2). Cosine substitution in gauss_legendre_f64 "
+                    "and float64 Carlson elliptic integrals both stay at 0.0 ppm (vs. 1.0104 ppm "
+                    "for mandel_agol_f32)."
+                ),
+            },
         ),
     ]
 
@@ -724,12 +960,35 @@ def _safe_error_ppm(val: float, ref: float) -> float | None:
 
 def run_transit_benchmarks(dps: int = DEFAULT_DPS) -> dict[str, Any]:
     """Execute the full differential transit accuracy benchmark suite."""
-    models: list[tuple[str, str, Callable[[np.ndarray, float, float, float], np.ndarray]]] = [
-        ("mandel_agol_f64", "f64", mandel_agol_f64),
-        ("mandel_agol_f32", "f32", mandel_agol_f32),
-        ("gauss_legendre_f64", "f64", gauss_legendre_f64),
+    model_specs: list[_ModelSpec] = [
+        _ModelSpec(
+            name="mandel_agol_f64",
+            dtype="f64",
+            fn=mandel_agol_f64,
+            impl_obj=mandel_agol_f64_scalar,
+            impl_kind="in_repo_reference",
+            upstream_node="tool-exocommons-harness",
+        ),
+        _ModelSpec(
+            name="mandel_agol_f32",
+            dtype="f32",
+            fn=mandel_agol_f32,
+            impl_obj=mandel_agol_f32_scalar,
+            impl_kind="in_repo_reference",
+            upstream_node="tool-exocommons-harness",
+        ),
+        _ModelSpec(
+            name="gauss_legendre_f64",
+            dtype="f64",
+            fn=gauss_legendre_f64,
+            impl_obj=gauss_legendre_f64,
+            impl_kind="in_repo_reference",
+            upstream_node="tool-exocommons-harness",
+        ),
     ]
-    models.extend(_build_optional_model_callables())
+    model_specs.extend(_build_optional_model_specs())
+
+    regime_source = resolve_source_location(build_pathological_regimes)
 
     regimes_out: list[dict[str, Any]] = []
     for regime in build_pathological_regimes():
@@ -741,8 +1000,8 @@ def run_transit_benchmarks(dps: int = DEFAULT_DPS) -> dict[str, Any]:
         oracle_f64 = np.asarray([float(v) for v in oracle_mp], dtype=np.float64)
 
         model_rows: list[dict[str, Any]] = []
-        for name, dtype_tag, fn in models:
-            pred, eval_us = _time_model(fn, z_arr, regime.p, regime.u1, regime.u2)
+        for spec in model_specs:
+            pred, eval_us = _time_model(spec.fn, z_arr, regime.p, regime.u1, regime.u2)
             finite_mask = np.isfinite(pred)
             nan_count = int(np.sum(~finite_mask))
             if np.any(finite_mask):
@@ -760,13 +1019,19 @@ def run_transit_benchmarks(dps: int = DEFAULT_DPS) -> dict[str, Any]:
             )
             model_rows.append(
                 {
-                    "name": name,
-                    "dtype": dtype_tag,
+                    "name": spec.name,
+                    "dtype": spec.dtype,
                     "max_error_ppm": round(max_err, 6) if max_err is not None else None,
                     "median_error_ppm": round(med_err, 6) if med_err is not None else None,
                     "nan_count": nan_count,
                     "eval_us": round(eval_us, 3),
                     "pass": bool(passed),
+                    "gate_kind": _model_gate_kind(spec.name, spec.dtype, regime.id),
+                    "implementation": make_implementation_meta(
+                        spec.impl_obj,
+                        kind=spec.impl_kind,
+                        upstream_node=spec.upstream_node,
+                    ),
                 }
             )
 
@@ -776,8 +1041,13 @@ def run_transit_benchmarks(dps: int = DEFAULT_DPS) -> dict[str, Any]:
                 "label": regime.label,
                 "p": regime.p,
                 "z_description": regime.z_description,
+                "z_values": [float(zi) for zi in regime.z_points],
+                "gate_ppm": float(ACCURACY_GATE_PPM),
                 "u1": regime.u1,
                 "u2": regime.u2,
+                "source": dict(regime_source),
+                "related_nodes": list(regime.related_nodes),
+                "explainer": dict(regime.explainer),
                 "models": model_rows,
             }
         )
@@ -812,6 +1082,37 @@ def run_transit_benchmarks(dps: int = DEFAULT_DPS) -> dict[str, Any]:
         )
 
     return {
+        "source": resolve_source_location(run_transit_benchmarks),
+        "related_nodes": [
+            "tool-exocommons-harness",
+            "tool-batman",
+            "lib-jaxoplanet",
+            "tool-squishyplanet",
+        ],
+        "related_archives": ["mast-tess"],
+        "gate_kind": "reference",
+        "explainer": {
+            "beginner": (
+                "When a planet crosses in front of its star, astronomers measure the tiny dip in "
+                "starlight in parts per million (ppm) and match it against a mathematical light "
+                "curve. This suite checks ExoCommons' own reference implementations of those "
+                "equations against a 50-digit reference solver across 8 tricky geometric edge cases "
+                "so you can see where single precision (float32) and textbook poles lose accuracy."
+            ),
+            "intermediate": (
+                "Grades three built-in quadratic limb-darkening forward models (mandel_agol_f64, "
+                "mandel_agol_f32, gauss_legendre_f64) plus any optionally installed batman or "
+                "jaxoplanet adapters against a 50-digit mpmath oracle across 8 geometric stress "
+                "regimes and a dense 80-point separation profile with a 1.0 ppm accuracy gate."
+            ),
+            "expert": (
+                "Differential verification of quadratic occultation flux F(z, p; u1, u2) against "
+                "50-digit mpmath tanh-sinh quadrature (oracle.occultation_flux_quadratic_mp). "
+                "Separates reference accuracy gates (gauss_legendre_f64 everywhere and "
+                "mandel_agol_f64 away from |z - p| <= 1e-10) from intentional pitfall checks "
+                "(strict binary32 Bulirsch cel and textbook (q/a)*Pi tangency poles)."
+            ),
+        },
         "regimes": regimes_out,
         "z_profile": z_profile_out,
     }

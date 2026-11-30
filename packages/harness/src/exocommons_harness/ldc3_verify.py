@@ -28,6 +28,8 @@ from typing import Any
 import numpy as np
 from scipy import stats
 
+from exocommons_harness.source_meta import resolve_source_location
+
 LAW_CITATION = (
     "Sing (2009) 3-parameter law; Kipping (2016, MNRAS 455, 1680) "
     "unit-cube reparametrization"
@@ -361,9 +363,11 @@ def run_ldc3_audit(
                 f"inverse finite={inv_finite}."
             )
 
+        corner_str = f"({int(ah_c)},{int(ar_c)},{int(at_c)})"
         boundary_checks.append(
             {
-                "corner": f"({int(ah_c)},{int(ar_c)},{int(at_c)})",
+                "id": corner_str,
+                "corner": corner_str,
                 "c2": 0.0 if c2_v == 0.0 else round(c2_v, 6),
                 "c3": 0.0 if c3_v == 0.0 else round(c3_v, 6),
                 "c4": 0.0 if c4_v == 0.0 else round(c4_v, 6),
@@ -383,6 +387,46 @@ def run_ldc3_audit(
             "c2": round(ks_c2, 6),
             "c3": round(ks_c3, 6),
             "c4": round(ks_c4, 6),
+        },
+        "source": resolve_source_location(run_ldc3_audit),
+        "related_nodes": [
+            "tool-exocommons-harness",
+            "tool-ldc3",
+            "lab-cool-worlds",
+            "tool-batman",
+        ],
+        "related_archives": [],
+        "gate_kind": "pitfall",
+        "explainer": {
+            "beginner": (
+                "Stars appear brightest at their center and darker toward their outer edge (limb "
+                "darkening). A 3-number law (Sing 2009) captures subtle shading curves, but most "
+                "random 3-number triples describe impossible stars with negative brightness. Kipping "
+                "(2016) designed LDC3 to map a clean 0-to-1 cube into mostly valid profiles. This "
+                "audit runs ExoCommons' implementation of Kipping's equations and checks five "
+                f"properties: round-trip accuracy, physical validity ({physical_validity_pass_rate * 100:.2f}%), "
+                f"volume coverage ({coverage_in_unit_cube_rate * 100:.2f}%), uniformity, and all 8 cube corners."
+            ),
+            "intermediate": (
+                "Audits the Kipping (2016) LDC3 unit-cube transformation (alpha_h, alpha_r, "
+                "alpha_t) -> (c2, c3, c4) in float64 and float32. Interior float64 round-trips "
+                f"hold {rt_f64_max:.2e} accuracy (vs. {rt_f32_max:.2e} in float32) with a constant "
+                f"Jacobian, while {(1.0 - physical_validity_pass_rate) * 100:.2f}% of unit-cube "
+                "draws near alpha_h = 1 violate I(0) >= 0 (min I = -0.00486 at the four alpha_h=1 "
+                "corners). Keep the transform in float64 and guard c2 + c3 + c4 <= 1 in MCMC "
+                "priors if chains approach the boundary."
+            ),
+            "expert": (
+                "Five-part verification of Kipping (2016, MNRAS 455, 1680) unit-cube map for the "
+                "Sing (2009, A&A 505, 891) law I(mu)/I(1) = 1 - c2(1-mu) - c3(1-mu^(3/2)) - "
+                "c4(1-mu^2) using canonical davidkipping/LDC3 constants. Measures interior f64/f32 "
+                f"round-trip error ({rt_f64_max:.2e} / {rt_f32_max:.2e}), 200-point mu-grid "
+                f"physical validity ({physical_validity_pass_rate * 100:.2f}%), rejection-sampled "
+                f"bounding-box volume coverage ({coverage_in_unit_cube_rate * 100:.2f}% inside "
+                "[0,1]^3; misses low-c4 wedge), 2-sample KS marginal uniformity, and all 8 [0,1]^3 "
+                "corners (alpha_h=0 apex non-invertible degeneracy; alpha_h=1 circular-cone cap "
+                "protrusion past c2 + c3 + c4 = 1)."
+            ),
         },
         "boundary_checks": boundary_checks,
     }

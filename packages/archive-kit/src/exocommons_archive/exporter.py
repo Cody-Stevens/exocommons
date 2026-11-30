@@ -10,6 +10,7 @@ from . import __version__
 from .registry import (
     load_archives,
     load_ecosystem,
+    load_glossary,
     load_programs,
     load_recipes,
     load_tracks,
@@ -24,6 +25,7 @@ def build_index_document() -> dict[str, Any]:
     ecosystem = load_ecosystem()
     tracks = load_tracks()
     programs = load_programs()
+    glossary = load_glossary()
 
     return {
         "schema_version": "1.0.0",
@@ -38,6 +40,7 @@ def build_index_document() -> dict[str, Any]:
             "ecosystem": "./api/v1/ecosystem.json",
             "tracks": "./api/v1/tracks.json",
             "programs": "./api/v1/programs.json",
+            "glossary": "./api/v1/glossary.json",
             "validator_spec": "./api/v1/validator-spec.json",
             "openapi": "./api/v1/openapi.json",
             "benchmarks": "./benchmarks.json",
@@ -45,10 +48,12 @@ def build_index_document() -> dict[str, Any]:
         "counts": {
             "archives": len(archives["archives"]),
             "recipes": len(recipes["recipes"]),
+            "ecosystem_stages": len(ecosystem.get("stages", [])),
             "ecosystem_nodes": len(ecosystem["nodes"]),
             "ecosystem_edges": len(ecosystem["edges"]),
             "tracks": len(tracks["tracks"]),
             "programs": len(programs["programs"]),
+            "glossary_terms": len(glossary["terms"]),
         },
         "cli": {
             "package": "exocommons-archive",
@@ -196,6 +201,22 @@ def build_openapi_document() -> dict[str, Any]:
                     },
                 }
             },
+            "/api/v1/glossary.json": {
+                "get": {
+                    "operationId": "getGlossary",
+                    "summary": "Track-adapted glossary of exoplanet photometry, transit math, and archive verification terms",
+                    "responses": {
+                        "200": {
+                            "description": "Glossary terminology document",
+                            "content": {
+                                "application/json": {
+                                    "schema": {"$ref": "#/components/schemas/GlossaryDocument"}
+                                }
+                            },
+                        }
+                    },
+                }
+            },
             "/api/v1/validator-spec.json": {
                 "get": {
                     "operationId": "getValidatorSpec",
@@ -296,11 +317,35 @@ def build_openapi_document() -> dict[str, Any]:
                 },
                 "EcosystemDocument": {
                     "type": "object",
-                    "required": ["schema_version", "nodes", "edges"],
+                    "required": ["schema_version", "stages", "nodes", "edges"],
                     "properties": {
                         "schema_version": {"type": "string"},
+                        "stages": {"type": "array", "items": {"type": "object"}},
                         "nodes": {"type": "array", "items": {"type": "object"}},
                         "edges": {"type": "array", "items": {"type": "object"}},
+                    },
+                },
+                "GlossaryTerm": {
+                    "type": "object",
+                    "required": ["id", "term", "aliases", "beginner", "intermediate", "expert"],
+                    "properties": {
+                        "id": {"type": "string"},
+                        "term": {"type": "string"},
+                        "aliases": {"type": "array", "items": {"type": "string"}},
+                        "beginner": {"type": "string"},
+                        "intermediate": {"type": "string"},
+                        "expert": {"type": "string"},
+                    },
+                },
+                "GlossaryDocument": {
+                    "type": "object",
+                    "required": ["schema_version", "terms"],
+                    "properties": {
+                        "schema_version": {"type": "string"},
+                        "terms": {
+                            "type": "array",
+                            "items": {"$ref": "#/components/schemas/GlossaryTerm"},
+                        },
                     },
                 },
                 "TracksDocument": {
@@ -353,6 +398,7 @@ def render_llms_txt() -> str:
         "- `./api/v1/ecosystem.json`: Descriptive typed graph of missions, archives, core libraries, analysis tools, labs, NASA ExEP science gaps, and citizen-science programs",
         "- `./api/v1/tracks.json`: Step-by-step checklists for beginner, intermediate, and expert tracks",
         "- `./api/v1/programs.json`: Active citizen-science programs and verified lab need submission template",
+        "- `./api/v1/glossary.json`: Track-adapted definitions (beginner, intermediate, expert) for core transit math, photometry, and archive verification terms",
         "- `./api/v1/validator-spec.json`: Validator check IDs, TESS SPOC QUALITY bitmask table, and time-system constants",
         "- `./api/v1/openapi.json`: OpenAPI 3.1.0 schema for this static API",
         "",
@@ -445,6 +491,7 @@ def export_static_api(out_dir: str | Path) -> dict[str, Path]:
         "ecosystem.json": load_ecosystem(),
         "tracks.json": load_tracks(),
         "programs.json": load_programs(),
+        "glossary.json": load_glossary(),
         "validator-spec.json": get_validator_spec(),
         "openapi.json": build_openapi_document(),
     }

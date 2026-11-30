@@ -1,4 +1,4 @@
-"""Tests for canonical registry integrity, schema compliance, and static API export."""
+"""Tests for canonical registry integrity, schema compliance, glossary, and static API export."""
 
 from __future__ import annotations
 
@@ -7,8 +7,11 @@ from pathlib import Path
 
 from exocommons_archive.exporter import export_static_api
 from exocommons_archive.registry import (
+    get_glossary_term,
+    list_glossary_terms,
     load_archives,
     load_ecosystem,
+    load_glossary,
     load_programs,
     load_recipes,
     load_tracks,
@@ -43,7 +46,7 @@ EXPECTED_EDGE_RELATIONS = {
     "benchmarks",
 }
 
-EXPECTED_STAGES = {
+EXPECTED_STAGES = [
     "observation",
     "archiving",
     "search",
@@ -51,6 +54,35 @@ EXPECTED_STAGES = {
     "modeling",
     "atmospheres",
     "coordination",
+]
+
+EXPECTED_GLOSSARY_IDS = {
+    "ppm",
+    "z",
+    "p",
+    "limb-darkening",
+    "float32",
+    "cadence",
+    "supersampling",
+    "pdcsap",
+    "crowdsap",
+    "bjd-tdb",
+    "btjd",
+    "votable-overflow",
+    "tap-adql",
+    "fpp",
+    "ldc3",
+    "oracle",
+    "mandel-agol",
+    "ttv",
+}
+
+EXPECTED_BENCHMARK_FINDING_IDS = {
+    "f32_precision_collapse",
+    "ma_f64_inner_tangency_pole",
+    "exposure_binning_1800s",
+    "ldc3_cone_approximation",
+    "pdcsap_double_crowding",
 }
 
 
@@ -121,31 +153,106 @@ def test_recipes_cover_all_archives_and_tracks() -> None:
         assert rec["citations"]
 
 
-def test_ecosystem_graph_integrity_and_neutral_statuses() -> None:
+def test_ecosystem_graph_integrity_stages_and_enrichments() -> None:
     doc = load_ecosystem()
     assert doc["schema_version"] == "1.0.0"
+    stages = doc["stages"]
     nodes = doc["nodes"]
     edges = doc["edges"]
 
-    assert len(nodes) >= 32
-    assert len(edges) >= 45
+    # Pipeline stages metadata in exact order.
+    assert [s["id"] for s in stages] == EXPECTED_STAGES
+    for stage in stages:
+        assert set(stage.keys()) == {"id", "label", "tagline", "explainer"}
+        assert isinstance(stage["tagline"], str) and stage["tagline"]
+        assert set(stage["explainer"].keys()) == {"beginner", "intermediate", "expert"}
+        for text in stage["explainer"].values():
+            assert isinstance(text, str) and len(text.strip()) >= 20
+
+    assert len(nodes) == 43
+    assert len(edges) >= 70
 
     node_ids = {n["id"] for n in nodes}
     assert len(node_ids) == len(nodes), "Duplicate node IDs detected"
     assert {n["kind"] for n in nodes} == EXPECTED_NODE_KINDS
-    assert {n["stage"] for n in nodes} == EXPECTED_STAGES
+    assert {n["stage"] for n in nodes} == set(EXPECTED_STAGES)
     assert EXPECTED_ARCHIVE_IDS.issubset(node_ids)
 
+    core_beginner_nodes: list[dict[str, object]] = []
     for node in nodes:
         assert node["status"] in {"active", "archival", "official_gap"}
         assert set(node["tracks"]).issubset({"beginner", "intermediate", "expert"})
         assert node["url"].startswith("https://")
+
+        # Additive v2 redesign enrichments on every node.
+        tagline = node["tagline"]
+        assert isinstance(tagline, str) and tagline.strip()
+        assert len(tagline.split()) <= 8, f"Tagline exceeds 8 words on {node['id']}: {tagline!r}"
+
+        explainer = node["explainer"]
+        assert set(explainer.keys()) == {"beginner", "intermediate", "expert"}
+        for track, text in explainer.items():
+            assert isinstance(text, str) and len(text.strip()) >= 20, f"Short {track} explainer on {node['id']}"
+
+        refs = node["benchmark_refs"]
+        assert isinstance(refs, list)
+        assert set(refs).issubset(EXPECTED_BENCHMARK_FINDING_IDS), f"Unknown benchmark_refs on {node['id']}: {refs}"
+
+        assert isinstance(node["core_beginner"], bool)
+        if node["core_beginner"]:
+            core_beginner_nodes.append(node)
+
+    assert 12 <= len(core_beginner_nodes) <= 18
+    assert {n["stage"] for n in core_beginner_nodes} == set(EXPECTED_STAGES)
+
+    # ExoCommons Harness node and its benchmark edges.
+    harness = next(n for n in nodes if n["id"] == "tool-exocommons-harness")
+    assert harness["kind"] == "analysis_tool"
+    assert harness["stage"] == "modeling"
+    assert harness["repo"] == "https://github.com/Cody-Stevens/exocommons"
+    assert harness["url"] == "https://exocommons.pages.dev/#benchmarks"
+    assert set(harness["benchmark_refs"]) == EXPECTED_BENCHMARK_FINDING_IDS
+
+    harness_targets = {
+        e["target"]
+        for e in edges
+        if e["source"] == "tool-exocommons-harness" and e["relation"] == "benchmarks"
+    }
+    assert {
+        "tool-batman",
+        "lib-jaxoplanet",
+        "tool-ldc3",
+        "tool-triceratops",
+        "tool-squishyplanet",
+    }.issubset(harness_targets)
 
     assert {e["relation"] for e in edges} == EXPECTED_EDGE_RELATIONS
     for edge in edges:
         assert edge["source"] in node_ids, f"Unknown edge source {edge['source']}"
         assert edge["target"] in node_ids, f"Unknown edge target {edge['target']}"
         assert edge["label"]
+
+
+def test_glossary_schema_and_required_terms() -> None:
+    doc = load_glossary()
+    assert doc["schema_version"] == "1.0.0"
+    terms = list_glossary_terms()
+    assert len(terms) >= 18
+
+    ids = [t["id"] for t in terms]
+    assert len(set(ids)) == len(ids), "Duplicate glossary term IDs detected"
+    assert EXPECTED_GLOSSARY_IDS.issubset(set(ids))
+
+    for term in terms:
+        assert set(term.keys()) == {"id", "term", "aliases", "beginner", "intermediate", "expert"}
+        assert isinstance(term["term"], str) and term["term"]
+        assert isinstance(term["aliases"], list) and len(term["aliases"]) >= 1
+        for track in ("beginner", "intermediate", "expert"):
+            assert isinstance(term[track], str) and len(term[track].strip()) >= 20
+            assert "\u2014" not in term[track]
+
+    ppm = get_glossary_term("ppm")
+    assert ppm["term"] == "ppm"
 
 
 def test_tracks_and_programs_referential_integrity() -> None:
@@ -189,6 +296,7 @@ def test_export_static_api_outputs(tmp_path: Path) -> None:
         "api/v1/ecosystem.json",
         "api/v1/tracks.json",
         "api/v1/programs.json",
+        "api/v1/glossary.json",
         "api/v1/validator-spec.json",
         "api/v1/openapi.json",
     }
@@ -202,15 +310,25 @@ def test_export_static_api_outputs(tmp_path: Path) -> None:
             parsed = json.loads(text)
             assert isinstance(parsed, dict)
 
+    index_doc = json.loads((tmp_path / "api" / "v1" / "index.json").read_text(encoding="utf-8"))
+    assert index_doc["endpoints"]["glossary"] == "./api/v1/glossary.json"
+    assert index_doc["counts"]["glossary_terms"] >= 18
+    assert index_doc["counts"]["ecosystem_stages"] == 7
+
+    glossary_doc = json.loads((tmp_path / "api" / "v1" / "glossary.json").read_text(encoding="utf-8"))
+    assert EXPECTED_GLOSSARY_IDS.issubset({t["id"] for t in glossary_doc["terms"]})
+
     openapi = json.loads((tmp_path / "api" / "v1" / "openapi.json").read_text(encoding="utf-8"))
     assert openapi["openapi"] == "3.1.0"
     assert "/api/v1/archives.json" in openapi["paths"]
+    assert "/api/v1/glossary.json" in openapi["paths"]
     assert "/api/v1/validator-spec.json" in openapi["paths"]
     assert "/llms.txt" in openapi["paths"]
 
     llms_text = (tmp_path / "llms.txt").read_text(encoding="utf-8")
     for arch_id in EXPECTED_ARCHIVE_IDS:
         assert arch_id in llms_text
+    assert "./api/v1/glossary.json" in llms_text
     assert "default_flag = 1" in llms_text
     assert "69.184 s" in llms_text
     assert "SPD-41a" in llms_text

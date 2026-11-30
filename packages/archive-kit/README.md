@@ -33,7 +33,8 @@ All canonical knowledge files live in `registry/`:
 
 - `registry/archives.json`: Seven flagship archives with sourced rate limits (`official_doc` vs `community_observed`), truncation traps, semantic traps, time systems, mirrors, and DOIs.
 - `registry/recipes.json`: Vetted Python, ADQL, and curl recipes covering all seven archives and all three tracks (`beginner`, `intermediate`, `expert`).
-- `registry/ecosystem.json`: Descriptive typed graph of missions, archives, core libraries, analysis tools, labs, NASA ExEP science gaps, and citizen-science programs.
+- `registry/ecosystem.json`: Descriptive typed graph of 7 pipeline stages and 43 nodes (missions, archives, core libraries, analysis tools, labs, NASA ExEP science gaps, and citizen-science programs) with taglines, 3-track explainers, and benchmark references.
+- `registry/glossary.json`: Track-adapted definitions (`beginner`, `intermediate`, `expert`) for core exoplanet photometry, transit math, and archive verification terms.
 - `registry/tracks.json`: Structured guides and step-by-step checklists for `beginner`, `intermediate`, and `expert`.
 - `registry/programs.json`: Active citizen-science and open-astronomy programs plus an open template for labs to register verified engineering needs.
 

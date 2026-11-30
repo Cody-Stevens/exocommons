@@ -13,6 +13,7 @@ REGISTRY_FILES = (
     "ecosystem.json",
     "tracks.json",
     "programs.json",
+    "glossary.json",
 )
 
 
@@ -103,3 +104,22 @@ def load_tracks() -> dict[str, Any]:
 def load_programs() -> dict[str, Any]:
     """Return the full programs.json citizen-science document."""
     return load_registry_file("programs.json")
+
+
+def load_glossary() -> dict[str, Any]:
+    """Return the full glossary.json terminology document."""
+    return load_registry_file("glossary.json")
+
+
+def list_glossary_terms() -> list[dict[str, Any]]:
+    """Return all glossary term entries."""
+    return list(load_glossary()["terms"])
+
+
+def get_glossary_term(term_id: str) -> dict[str, Any]:
+    """Return a single glossary term by ID."""
+    for term in list_glossary_terms():
+        if term["id"] == term_id:
+            return term
+    valid = ", ".join(t["id"] for t in list_glossary_terms())
+    raise KeyError(f"Unknown glossary term_id {term_id!r}. Valid IDs: {valid}")
