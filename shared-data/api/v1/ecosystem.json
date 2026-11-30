@@ -1,5 +1,77 @@
 {
   "schema_version": "1.0.0",
+  "stages": [
+    {
+      "id": "observation",
+      "label": "Observation",
+      "tagline": "Space and ground telescopes capture starlight.",
+      "explainer": {
+        "beginner": "Exoplanet discovery starts with telescopes staring at stars to record tiny dips in brightness when a planet crosses in front, or splitting starlight into rainbows (spectra) to read atmospheric gases.",
+        "intermediate": "Space photometry missions (TESS, Kepler/K2, PLATO), astrometric surveys (Gaia), wide-field ground surveys (Rubin/LSST), and infrared spectrographs (JWST, Ariel) generate raw FITS light curves, spectra, and astrometry.",
+        "expert": "Primary photon-collecting observatories defining cadence windows (20 s to 1800 s), pixel scales (e.g., 21 arcsec/px on TESS), wavelength coverage, and timing reference systems (BTJD, BKJD, TCB) downstream pipelines must honor."
+      }
+    },
+    {
+      "id": "archiving",
+      "label": "Archiving",
+      "tagline": "Public data centers store and serve observations.",
+      "explainer": {
+        "beginner": "Public NASA, European Space Agency, and university archives hold telescope data so anyone can download light curves, star lists, and confirmed planet catalogs for free.",
+        "intermediate": "Operates IVOA TAP/ADQL servers, REST/FITS repositories, and cloud mirrors (MAST/AWS S3, Exoplanet Archive, ExoFOP, Gaia, SIMBAD, VizieR, TRILEGAL) accessed via astroquery and PyVO.",
+        "expert": "Authoritative provenance layer enforcing rate limits, VOSI availability probes, VOTable MAXREC/OVERFLOW semantics, DOI citation stability, and time-scale metadata across federated astronomical archives."
+      }
+    },
+    {
+      "id": "search",
+      "label": "Search",
+      "tagline": "Pipelines scan light curves for periodic dips.",
+      "explainer": {
+        "beginner": "Once starlight curves are downloaded, software and volunteer eyes search through thousands of hours of brightness measurements to spot repeating dips that might be orbiting planets.",
+        "intermediate": "Combines Lightkurve detrending, physical limb-darkened periodograms (transitleastsquares), and visual crowdsourcing (Planet Hunters TESS) to surface candidate periodic and single-transit events.",
+        "expert": "Signal-detection stage balancing correlated red-noise detrending, SPOC QUALITY bitmask filtering, matched-template transit search (TLS/BLS), and long-period visual recovery."
+      }
+    },
+    {
+      "id": "vetting",
+      "label": "Vetting",
+      "tagline": "Checks separate real planets from stellar impostors.",
+      "explainer": {
+        "beginner": "Many planet-like dips turn out to be pairs of eclipsing stars or background blends. Vetting tools check camera pixels, neighbor stars, and ground-telescope follow-up to confirm whether a dip is truly a planet.",
+        "intermediate": "Combines statistical false-positive probability calculations (TRICERATOPS), seeing-limited ground photometry (AstroImageJ, EXOTIC), and pixel-level centroid screening (Planet Patrol) to reject blended binaries.",
+        "expert": "Astrophysical false-positive discrimination integrating Gaia DR3 neighborhood inventories, CROWDSAP aperture dilution accounting, multi-aperture SG1 NEB clearing, and Bayesian FPP/NFPP inference."
+      }
+    },
+    {
+      "id": "modeling",
+      "label": "Modeling",
+      "tagline": "Physical equations measure planet size and orbit.",
+      "explainer": {
+        "beginner": "Mathematical transit curves turn a dip's shape into real physical measurements: how wide the planet is, how tilted its orbit is, and how closely it circles its star.",
+        "intermediate": "Forward models (batman, jaxoplanet, squishyplanet, EXOFASTv2), limb-darkening priors (LDC3), foundational libraries (Astropy), and differential benchmarks (ExoCommons Harness) fit precise orbital and planetary parameters.",
+        "expert": "Precision forward modeling and inference requiring float64 elliptic-integral stability near z = p, Kipping (2010) finite-exposure supersampling, valid limb-darkening priors, and joint RV/SED/stellar-track constraints."
+      }
+    },
+    {
+      "id": "atmospheres",
+      "label": "Atmospheres",
+      "tagline": "Spectra decode gases, clouds, and heat.",
+      "explainer": {
+        "beginner": "When a planet transits, a sliver of starlight filters through its air. Atmospheric modeling tools match those color-by-color dips to molecules like water, carbon dioxide, and methane.",
+        "intermediate": "Radiative-transfer and Bayesian retrieval codes (petitRADTRANS, POSEIDON) invert JWST and HST transmission and emission spectra into temperature profiles, molecular abundances, and cloud decks.",
+        "expert": "1D to 3D atmospheric radiative transfer and retrieval confronting molecular line-list completeness, pressure broadening, cloud microphysics, and stellar contamination (TLSE)."
+      }
+    },
+    {
+      "id": "coordination",
+      "label": "Coordination",
+      "tagline": "Networks schedule follow-up and maintain transit timing.",
+      "explainer": {
+        "beginner": "Because big space telescopes are heavily booked, global networks of professional and backyard observers coordinate follow-up measurements and keep planet crossing times up to date.",
+        "intermediate": "Institutes (NExScI), working groups (TFOP), open software umbrellas (OpenAstronomy), and citizen networks (ExoClock, Exoplanet Watch) triage candidates and refresh transit ephemerides for JWST and Ariel.",
+        "expert": "Observing-resource governance and ephemeris maintenance mitigating NASA ExEP science gaps in telescope allocation and multi-year O-C timing drift under BJD_TDB harmonization."
+      }
+    }
+  ],
   "nodes": [
     {
       "id": "mission-tess",
@@ -9,6 +81,7 @@
       "url": "https://tess.mit.edu/",
       "repo": null,
       "summary": "NASA all-sky space photometry mission surveying bright nearby stars in 27-day sectors with 20 s, 120 s, and Full Frame Image cadences.",
+      "tagline": "NASA all-sky transit survey spacecraft",
       "tracks": [
         "beginner",
         "intermediate",
@@ -20,7 +93,17 @@
         "photometry",
         "space-telescope",
         "nasa"
-      ]
+      ],
+      "core_beginner": true,
+      "benchmark_refs": [
+        "exposure_binning_1800s",
+        "pdcsap_double_crowding"
+      ],
+      "explainer": {
+        "beginner": "NASA's Transiting Exoplanet Survey Satellite scans nearly the whole sky one strip at a time, watching bright nearby stars for 27 days each to catch planets passing in front of them.",
+        "intermediate": "Delivers 20 s and 120 s SPOC target light curves plus Full Frame Images (1800 s in primary mission, 600 s in EM1, 200 s in EM2) archived at MAST with BTJD timestamps and QUALITY flags.",
+        "expert": "Wide-field 4-camera survey (21 arcsec/pixel plate scale) whose large PSF necessitates Gaia DR3/SG1 blend clearing, CROWDSAP-aware PDCSAP handling, and Kipping (2010) supersampling on 600 s and 1800 s FFIs."
+      }
     },
     {
       "id": "mission-kepler-k2",
@@ -30,6 +113,7 @@
       "url": "https://archive.stsci.edu/missions-and-data/kepler",
       "repo": null,
       "summary": "Completed NASA transit photometry mission providing four-year continuous light curves and ecliptic K2 campaigns that anchor exoplanet occurrence-rate benchmarks.",
+      "tagline": "Historic NASA deep-field transit mission",
       "tracks": [
         "beginner",
         "intermediate",
@@ -41,7 +125,16 @@
         "photometry",
         "occurrence-rates",
         "nasa"
-      ]
+      ],
+      "core_beginner": true,
+      "benchmark_refs": [
+        "exposure_binning_1800s"
+      ],
+      "explainer": {
+        "beginner": "Kepler stared at one patch of sky for four straight years and discovered thousands of planets, proving that small rocky worlds are common across the Milky Way.",
+        "intermediate": "Archival dataset at MAST and NASA Exoplanet Archive (BKJD = BJD_TDB - 2454833.0). Most targets were recorded in 30-minute (1765.5 s) long cadence, making exposure supersampling mandatory for short-period fits.",
+        "expert": "Canonical occurrence-rate benchmark (DR25 KOI catalog) with 4-year continuous Cygnus photometry plus 80-day K2 ecliptic campaigns; 29.4-min long-cadence binning exhibits >1000 ppm ingress distortion at N=1."
+      }
     },
     {
       "id": "mission-jwst",
@@ -51,6 +144,7 @@
       "url": "https://webbtelescope.org/",
       "repo": null,
       "summary": "Infrared space observatory performing transmission, emission, and phase-curve spectroscopy of exoplanet atmospheres with NIRSpec, NIRISS, NIRCam, and MIRI.",
+      "tagline": "Infrared space telescope for planet atmospheres",
       "tracks": [
         "intermediate",
         "expert"
@@ -61,7 +155,14 @@
         "atmospheres",
         "infrared",
         "nasa-esa-csa"
-      ]
+      ],
+      "core_beginner": true,
+      "benchmark_refs": [],
+      "explainer": {
+        "beginner": "The James Webb Space Telescope is a giant infrared space telescope that splits starlight passing through exoplanet atmospheres into chemical fingerprints like water, methane, and carbon dioxide.",
+        "intermediate": "Archives calibrated time-series spectroscopy at MAST across NIRSpec, NIRISS/SOSS, NIRCam, and MIRI; requires fresh transit ephemerides so costly observing windows never miss ingress.",
+        "expert": "Sub-100 ppm infrared spectrophotometry reaching 0.6 to 28 micron; stresses atmospheric opacity grids, 3D thermal/cloud retrievals, and sub-minute BJD_TDB ephemeris precision."
+      }
     },
     {
       "id": "mission-gaia",
@@ -71,6 +172,7 @@
       "url": "https://www.cosmos.esa.int/web/gaia",
       "repo": null,
       "summary": "ESA precision astrometry, photometry, and spectroscopy mission supplying parallaxes, proper motions, and binarity diagnostics (RUWE) for exoplanet host stars.",
+      "tagline": "ESA precision star distance and motion surveyor",
       "tracks": [
         "beginner",
         "intermediate",
@@ -82,7 +184,14 @@
         "parallax",
         "binarity",
         "esa"
-      ]
+      ],
+      "core_beginner": false,
+      "benchmark_refs": [],
+      "explainer": {
+        "beginner": "Europe's Gaia spacecraft maps the exact positions, distances, and motions of over a billion stars, helping astronomers measure how big each planet's host star is and spot hidden companion stars.",
+        "intermediate": "Gaia DR3 supplies parallaxes, proper motions (at epoch J2016.0), BP/RP photometry, and RUWE binarity indicators used by nearly every modern transit fit and vetting pipeline.",
+        "expert": "Microarcsecond astrometric catalog on ICRS J2016.0 (TCB time scale); underpins host stellar radii, Lindegren et al. (2021) zero-point-corrected distances, and RUWE > 1.4 unresolved binary screening."
+      }
     },
     {
       "id": "mission-rubin-lsst",
@@ -92,6 +201,7 @@
       "url": "https://rubinobservatory.org/",
       "repo": null,
       "summary": "Wide-field southern-sky optical survey enabling deep microlensing, long-period transit, and faint-companion characterization across millions of stars.",
+      "tagline": "Wide-field southern optical sky survey",
       "tracks": [
         "intermediate",
         "expert"
@@ -102,7 +212,14 @@
         "survey",
         "microlensing",
         "ground-based"
-      ]
+      ],
+      "core_beginner": false,
+      "benchmark_refs": [],
+      "explainer": {
+        "beginner": "A massive ground-based survey telescope in Chile that photographs the entire southern sky every few nights, catching distant gravitational microlensing planet signals and faint variable stars.",
+        "intermediate": "Wide-field ugrizy time-domain survey extending exoplanet census sensitivity to faint hosts, wide-separation microlensing events, and long-baseline companion checks.",
+        "expert": "10-year southern-sky Legacy Survey of Space and Time delivering sparse multi-band photometry and deep astrometry relevant to microlensing, wide transits, and background blend catalogs."
+      }
     },
     {
       "id": "mission-ariel",
@@ -112,6 +229,7 @@
       "url": "https://www.cosmos.esa.int/web/ariel",
       "repo": null,
       "summary": "Planned ESA atmospheric spectroscopy mission designed to survey the chemical composition and thermal structure of roughly 1,000 transiting exoplanets.",
+      "tagline": "Planned ESA 1,000-planet atmosphere survey",
       "tracks": [
         "intermediate",
         "expert"
@@ -122,7 +240,14 @@
         "atmospheres",
         "ephemeris-dependent",
         "esa"
-      ]
+      ],
+      "core_beginner": false,
+      "benchmark_refs": [],
+      "explainer": {
+        "beginner": "An upcoming European space telescope dedicated to studying the atmospheres of about 1,000 known exoplanets to learn how different kinds of worlds form and evolve.",
+        "intermediate": "Relies heavily on the ExoClock network to keep transit timing uncertainties small across hundreds of candidate targets prior to launch.",
+        "expert": "ESA M4 optical-to-infrared spectroscopic survey (0.5 to 7.8 micron) targeting ~1,000 transiting worlds; requires tight BJD_TDB ephemeris maintenance and scalable retrieval forward models."
+      }
     },
     {
       "id": "mission-plato",
@@ -132,6 +257,7 @@
       "url": "https://www.cosmos.esa.int/web/plato",
       "repo": null,
       "summary": "Planned ESA transit photometry and asteroseismology mission targeting terrestrial planets in habitable zones around bright Sun-like stars.",
+      "tagline": "Planned ESA Earth-analog transit mission",
       "tracks": [
         "intermediate",
         "expert"
@@ -142,7 +268,14 @@
         "asteroseismology",
         "bright-hosts",
         "esa"
-      ]
+      ],
+      "core_beginner": false,
+      "benchmark_refs": [],
+      "explainer": {
+        "beginner": "An upcoming European space telescope using 26 cameras to search bright Sun-like stars for Earth-sized planets in temperate orbits and measure star ages via starquakes.",
+        "intermediate": "Multi-camera high-precision optical photometry targeting shallow terrestrial transits (~80 ppm and below) where float64 forward-model accuracy is mandatory.",
+        "expert": "ESA M3 26-camera photometric and asteroseismic mission achieving <34 ppm/hr on bright FGK stars; drives sub-ppm transit modeling requirements in small-p regimes (p <= 0.01)."
+      }
     },
     {
       "id": "mast-tess",
@@ -152,6 +285,7 @@
       "url": "https://mast.stsci.edu/",
       "repo": null,
       "summary": "STScI archive hosting TESS, Kepler/K2, HST, and JWST FITS products, TESScut FFI cutouts, CAOM/TIC TAP endpoints, and AWS S3 Open Data mirrors.",
+      "tagline": "NASA archive for TESS, Kepler, and JWST",
       "tracks": [
         "beginner",
         "intermediate",
@@ -163,7 +297,17 @@
         "tesscut",
         "aws-s3",
         "stsci"
-      ]
+      ],
+      "core_beginner": true,
+      "benchmark_refs": [
+        "exposure_binning_1800s",
+        "pdcsap_double_crowding"
+      ],
+      "explainer": {
+        "beginner": "NASA's main public library for space-telescope data, where anyone can download TESS, Kepler, Hubble, and JWST brightness files and sky cutouts for free.",
+        "intermediate": "Serves SPOC light-curve FITS files, TESScut FFI cutouts, and CAOM/TIC TAP queries. Use Tesscut.enable_cloud_dataset(provider='AWS') for bulk FFI jobs and never double-apply CROWDSAP to PDCSAP_FLUX.",
+        "expert": "STScI repository (DOI 10.17909/t9-nmc8-f686) with VOSI availability at vo-tap/api/v0.1/caom/availability and public S3 mirror s3://stpubdata/tess/public/; enforces BTJD offsets, SPOC QUALITY bitmasks, and 2880-byte FITS integrity."
+      }
     },
     {
       "id": "nasa-exoplanet-archive",
@@ -173,6 +317,7 @@
       "url": "https://exoplanetarchive.ipac.caltech.edu/",
       "repo": null,
       "summary": "NExScI/IPAC IVOA TAP catalog serving confirmed planet tables (`ps`, `pscomppars`), KOI/TOI candidate tables, and stellar host metadata.",
+      "tagline": "Official NASA catalog of confirmed exoplanets",
       "tracks": [
         "beginner",
         "intermediate",
@@ -184,7 +329,14 @@
         "adql",
         "catalog",
         "nexsci"
-      ]
+      ],
+      "core_beginner": true,
+      "benchmark_refs": [],
+      "explainer": {
+        "beginner": "NASA's official scoreboard of every confirmed exoplanet and candidate, letting you look up sizes, masses, orbital periods, and discovery papers through web tables or Python.",
+        "intermediate": "IVOA TAP 1.1 service hosting `ps` (always add WHERE default_flag = 1 to avoid duplicate rows per planet) and `pscomppars` (composite overview only, not physically self-consistent for fits).",
+        "expert": "NExScI/IPAC TAP server (ps DOI 10.26133/NEA12, pscomppars DOI 10.26133/NEA13) supporting sync/async ADQL, COUNT(*) preflights, ORDER BY key-range pagination, and per-row pl_tranmid_systemref time-scale tracking."
+      }
     },
     {
       "id": "exofop-tess",
@@ -194,6 +346,7 @@
       "url": "https://exofop.ipac.caltech.edu/tess/",
       "repo": null,
       "summary": "NExScI/IPAC collaborative repository for TESS Objects of Interest, TFOPWG dispositions, ground-based follow-up time series, spectra, and imaging.",
+      "tagline": "Live follow-up hub for TESS candidates",
       "tracks": [
         "beginner",
         "intermediate",
@@ -205,7 +358,16 @@
         "followup",
         "dispositions",
         "nexsci"
-      ]
+      ],
+      "core_beginner": true,
+      "benchmark_refs": [
+        "pdcsap_double_crowding"
+      ],
+      "explainer": {
+        "beginner": "A public collaboration board where astronomers post newly spotted TESS planet candidates (TOIs) along with ground-telescope observations and notes on whether each candidate is confirmed or a false alarm.",
+        "intermediate": "Download the entire TOI catalog in one bulk pipe-delimited request (`output=pipe`) rather than scraping per-TIC pages; remember ExoFOP epochs use full BJD_TDB while TESS FITS files use BTJD.",
+        "expert": "NExScI follow-up archive (DOI 10.26134/ExoFOP3) hosting living TFOPWG dispositions (CP, KP, PC, APC, FP, FA), SG1-SG5 uploads, and full-BJD ephemerides requiring UTC snapshot provenance."
+      }
     },
     {
       "id": "gaia-tap",
@@ -215,6 +377,7 @@
       "url": "https://gea.esac.esa.int/archive/",
       "repo": null,
       "summary": "ESAC IVOA TAP+ archive serving Gaia DR3 astrometry, photometry, non-single-star flags, and DataLink epoch/BP-RP spectra.",
+      "tagline": "ESA TAP archive for Gaia DR3 stars",
       "tracks": [
         "beginner",
         "intermediate",
@@ -226,7 +389,14 @@
         "adql",
         "astrometry",
         "esac"
-      ]
+      ],
+      "core_beginner": false,
+      "benchmark_refs": [],
+      "explainer": {
+        "beginner": "The European Space Agency's online database for Gaia's star map, used to check a host star's distance and spot faint neighbor stars hiding next to a planet candidate.",
+        "intermediate": "IVOA TAP+ archive (set `Gaia.ROW_LIMIT = -1` in astroquery to bypass the silent 50-row default). Anonymous queries cap at 50,000 rows; free ESA accounts unlock async jobs and unlimited rows.",
+        "expert": "ESAC TAP+ server (DOI 10.17876/gaia/dr.3) with AIP/GAVO/CDS mirrors; requires J2016.0 proper-motion propagation, RUWE/non_single_star extraction, and Lindegren (2021) parallax zero-point offsets."
+      }
     },
     {
       "id": "cds-simbad",
@@ -236,6 +406,7 @@
       "url": "https://simbad.cds.unistra.fr/simbad/",
       "repo": null,
       "summary": "Strasbourg bibliographic astronomical database mapping cross-identifications, object types, and literature references across star catalogs.",
+      "tagline": "Cross-catalog star names and paper index",
       "tracks": [
         "beginner",
         "intermediate",
@@ -247,7 +418,14 @@
         "identifiers",
         "bibliography",
         "cds"
-      ]
+      ],
+      "core_beginner": false,
+      "benchmark_refs": [],
+      "explainer": {
+        "beginner": "A giant astronomical phonebook and bibliography that links every nickname a star has ever been given (HD, TIC, Gaia, TOI) to the scientific papers written about it.",
+        "intermediate": "Always batch star lookups via TAP `UPLOAD` or `WHERE id IN (...)` rather than looping one star at a time (sending >5 to 6 req/s triggers ~1-hour IP blocks); CfA Harvard mirror provides failover.",
+        "expert": "CDS Strasbourg bibliographic TAP service (Wenger et al. 2000, DOI 10.1051/aas:2000332) on ICRS J2000.0; distinguishes planet entries (`otype='Pl'`) from host stars via `ident` and `h_link` joins."
+      }
     },
     {
       "id": "cds-vizier",
@@ -257,6 +435,7 @@
       "url": "https://vizier.cds.unistra.fr/",
       "repo": null,
       "summary": "Strasbourg library of over 25,000 published astronomical catalogs accessible via TAPVizieR, ASU VOTable endpoints, and international mirrors.",
+      "tagline": "Library of 25,000+ published astronomy catalogs",
       "tracks": [
         "beginner",
         "intermediate",
@@ -268,7 +447,14 @@
         "catalogs",
         "mirrors",
         "cds"
-      ]
+      ],
+      "core_beginner": false,
+      "benchmark_refs": [],
+      "explainer": {
+        "beginner": "An online vault of more than 25,000 data tables from published astronomy papers, useful for pulling multi-color brightness measurements and archival star catalogs.",
+        "intermediate": "Set `Vizier(row_limit=-1)` in astroquery to disable the silent 50-row cap, request exact table IDs rather than indexing `result[0]`, and check each catalog ReadMe for coordinate epochs.",
+        "expert": "CDS TAPVizieR service (DOI 10.26093/cds/vizier) with CfA, IDIA, and NAOJ mirrors; requires VOTable OVERFLOW inspection and catalog-specific time-scale verification before combining epochs."
+      }
     },
     {
       "id": "padova-trilegal",
@@ -278,6 +464,7 @@
       "url": "https://stev.oapd.inaf.it/cgi-bin/trilegal",
       "repo": null,
       "summary": "INAF-OAPD Galactic stellar population synthesis service used as a statistical faint-star prior in transit false-positive probability models.",
+      "tagline": "Synthetic Milky Way star-count background model",
       "tracks": [
         "intermediate",
         "expert"
@@ -287,7 +474,14 @@
         "galactic-model",
         "synthetic-population",
         "vetting-prior"
-      ]
+      ],
+      "core_beginner": false,
+      "benchmark_refs": [],
+      "explainer": {
+        "beginner": "A computer model of the Milky Way that estimates how many faint background stars likely sit behind any patch of sky, helping vetting tools gauge the odds of a hidden eclipsing binary.",
+        "intermediate": "CGI web service prone to CPU timeouts on large fields or loops. Cache sky tiles locally, pace requests >= 15 to 30 s apart, and prefer Gaia DR3 real background stars in modern TRICERATOPS.",
+        "expert": "INAF-OAPD population synthesis service (Girardi et al. 2005, DOI 10.1051/0004-6361:20042352); outputs synthetic realizations (not real stars), sensitive to low-|b| dust extinction and truncation without the `#TRILEGAL normally terminated` sentinel."
+      }
     },
     {
       "id": "lib-astropy",
@@ -297,6 +491,7 @@
       "url": "https://www.astropy.org/",
       "repo": "https://github.com/astropy/astropy",
       "summary": "Foundational Python astronomy library providing FITS I/O, VOTable parsing, units, sky coordinates, proper-motion propagation, and BJD_TDB time-scale conversions.",
+      "tagline": "Core Python library for astronomy software",
       "tracks": [
         "beginner",
         "intermediate",
@@ -308,7 +503,14 @@
         "fits",
         "time-scales",
         "coordinates"
-      ]
+      ],
+      "core_beginner": true,
+      "benchmark_refs": [],
+      "explainer": {
+        "beginner": "The foundational Python toolkit that almost every modern astronomy program builds on to open telescope FITS files, track physical units, and convert clock timestamps accurately.",
+        "intermediate": "Provides `astropy.io.fits`, `astropy.io.votable`, `astropy.units`, `SkyCoord.apply_space_motion` (for Gaia J2016.0 epoch shifts), and `astropy.time.Time` for BJD_TDB conversions.",
+        "expert": "Core Python infrastructure guaranteeing ICRS/proper-motion propagation, exact UTC-to-TDB (69.184 s) and TCB-to-TDB relativistic time conversions, and strict VOTable/FITS checksum inspection."
+      }
     },
     {
       "id": "lib-lightkurve",
@@ -318,6 +520,7 @@
       "url": "https://lightkurve.github.io/lightkurve/",
       "repo": "https://github.com/lightkurve/lightkurve",
       "summary": "Python toolkit for searching, downloading, inspecting, detrending, and periodogram-searching TESS and Kepler/K2 Target Pixel Files and light curves.",
+      "tagline": "Python toolkit for TESS and Kepler curves",
       "tracks": [
         "beginner",
         "intermediate",
@@ -329,7 +532,14 @@
         "light-curves",
         "tess",
         "kepler"
-      ]
+      ],
+      "core_beginner": true,
+      "benchmark_refs": [],
+      "explainer": {
+        "beginner": "A friendly Python library that lets you fetch a TESS or Kepler star's brightness curve in three lines of code, clean out spacecraft glitches, plot it, and fold it to see a planet dip.",
+        "intermediate": "Wraps MAST/TESScut search and download, SPOC QUALITY bitmask filtering, flattening/CBV detrending, custom aperture extraction from Target Pixel Files, and BLS periodograms.",
+        "expert": "Astropy-ecosystem time-series client exposing `TessTargetPixelFile`, `LightCurve` flux/quality masks (`PDCSAP_FLUX` vs `SAP_FLUX`), and aperture-level centroid and crowding inspection."
+      }
     },
     {
       "id": "lib-astroquery",
@@ -339,6 +549,7 @@
       "url": "https://astroquery.readthedocs.io/",
       "repo": "https://github.com/astropy/astroquery",
       "summary": "Coordinated Astropy client package providing Python interfaces to MAST/TESScut, NASA Exoplanet Archive, ESA Gaia, SIMBAD, and VizieR.",
+      "tagline": "Python client for major astronomy archives",
       "tracks": [
         "beginner",
         "intermediate",
@@ -350,7 +561,14 @@
         "archive-client",
         "tap",
         "astropy-affiliated"
-      ]
+      ],
+      "core_beginner": false,
+      "benchmark_refs": [],
+      "explainer": {
+        "beginner": "A Python library that talks directly to NASA, European, and French astronomy archives so you can pull star and planet tables straight into a notebook without clicking through web forms.",
+        "intermediate": "Unified Python clients for MAST, TESScut (`enable_cloud_dataset(provider='AWS')`), Exoplanet Archive, Gaia (`ROW_LIMIT = -1`), SIMBAD (`find_mirror=True`), and VizieR (`row_limit=-1`).",
+        "expert": "Affiliated Astropy package wrapping archive REST and TAP services; callers must override silent 50-row defaults in `vizier` and `gaia` and inspect raw VOTable `QUERY_STATUS` for truncation."
+      }
     },
     {
       "id": "lib-pyvo",
@@ -360,6 +578,7 @@
       "url": "https://pyvo.readthedocs.io/",
       "repo": "https://github.com/astropy/pyvo",
       "summary": "IVOA standards client for TAP sync/async jobs, VOSI availability/capabilities probes, SIA, SSA, and Cone Search across virtual observatory services.",
+      "tagline": "Standard Python client for IVOA TAP services",
       "tracks": [
         "intermediate",
         "expert"
@@ -370,7 +589,14 @@
         "ivoa",
         "tap",
         "vosi"
-      ]
+      ],
+      "core_beginner": false,
+      "benchmark_refs": [],
+      "explainer": {
+        "beginner": "A lower-level Python tool that speaks the astronomy community's universal TAP database standard, letting scripts check whether an archive is online and run big catalog queries reliably.",
+        "intermediate": "Preferred library for explicit IVOA TAP sync/async jobs, `TAP_UPLOAD` table joins, VOSI `/availability` checks, and deterministic key-range pagination across NEA, Gaia, SIMBAD, and TAPVizieR.",
+        "expert": "Reference IVOA client exposing UWS async job lifecycle, VOSI capabilities/maxrec introspection, and unmasked VOTable INFO inspection for strict `QUERY_STATUS=OVERFLOW` enforcement."
+      }
     },
     {
       "id": "lib-jaxoplanet",
@@ -380,6 +606,7 @@
       "url": "https://jax.exoplanet.codes/",
       "repo": "https://github.com/exoplanet-dev/jaxoplanet",
       "summary": "JAX-based differentiable orbit and limb-darkened transit modeling library supporting GPU acceleration and gradient-based HMC/NUTS inference (requires float64 opt-in).",
+      "tagline": "Fast differentiable JAX transit modeling library",
       "tracks": [
         "intermediate",
         "expert"
@@ -390,7 +617,18 @@
         "jax",
         "differentiable",
         "transit-model"
-      ]
+      ],
+      "core_beginner": false,
+      "benchmark_refs": [
+        "f32_precision_collapse",
+        "ma_f64_inner_tangency_pole",
+        "exposure_binning_1800s"
+      ],
+      "explainer": {
+        "beginner": "A modern Python transit-modeling library built on JAX that calculates exact derivatives automatically so statistical samplers can fit complex multi-planet orbits much faster.",
+        "intermediate": "Provides JAX-native Keplerian orbits, limb-darkened light curves, and exposure integration for NumPyro/BlackJAX NUTS sampling. Always set `jax.config.update('jax_enable_x64', True)` at startup to avoid float32 precision loss.",
+        "expert": "Implements Agol, Luger & Foreman-Mackey (2020) Bulirsch `cel` polynomial limb-darkening transits with custom JAX VJPs/JVPs; ExoCommons supports an optional adapter to verify installed builds directly against the 50-digit oracle."
+      }
     },
     {
       "id": "tool-triceratops",
@@ -400,6 +638,7 @@
       "url": "https://triceratops.readthedocs.io/",
       "repo": "https://github.com/stevengiacalone/triceratops",
       "summary": "Bayesian false-positive and nearby-false-positive probability calculator for TESS transiting candidates using Gaia DR3 background stars by default.",
+      "tagline": "Bayesian false-positive validator for TESS planets",
       "tracks": [
         "intermediate",
         "expert"
@@ -410,7 +649,16 @@
         "fpp",
         "blends",
         "tess"
-      ]
+      ],
+      "core_beginner": false,
+      "benchmark_refs": [
+        "pdcsap_double_crowding"
+      ],
+      "explainer": {
+        "beginner": "A vetting tool that tests a TESS planet candidate against dozens of possible look-alike scenarios (like hidden eclipsing binary stars) and reports the odds that the signal is a false alarm.",
+        "intermediate": "Computes FPP and NFPP for TESS candidates using Gaia DR3 aperture neighbors by default (avoiding flaky TRILEGAL calls) and incorporates optional high-resolution contrast curves.",
+        "expert": "Bayesian transit validation framework (Giacalone et al. 2021) modeling planet, EB, HEB, and BEB scenarios across TESS pixel apertures; sensitive to CROWDSAP dilution conventions and Gaia DR3 completeness."
+      }
     },
     {
       "id": "tool-batman",
@@ -420,6 +668,7 @@
       "url": "https://lkreidberg.github.io/batman/",
       "repo": "https://github.com/lkreidberg/batman",
       "summary": "C-accelerated Python package implementing Mandel-Agol and numerical limb-darkened transit light curves with exposure-time supersampling.",
+      "tagline": "Fast C-accelerated transit light-curve generator",
       "tracks": [
         "beginner",
         "intermediate",
@@ -430,7 +679,55 @@
         "transit-model",
         "mandel-agol",
         "c-extension"
-      ]
+      ],
+      "core_beginner": true,
+      "benchmark_refs": [
+        "f32_precision_collapse",
+        "ma_f64_inner_tangency_pole",
+        "exposure_binning_1800s",
+        "ldc3_cone_approximation"
+      ],
+      "explainer": {
+        "beginner": "One of the most widely used Python packages for generating realistic exoplanet transit curves quickly, supporting standard limb-darkening laws and exposure-time averaging.",
+        "intermediate": "C-extension implementation (Kreidberg 2015) of Mandel & Agol (2002) and general limb-darkening integration. Pass `supersample_factor` and `exp_time` to `TransitModel` whenever fitting 600 s or 1800 s cadences.",
+        "expert": "Float64 C backend implementing quadratic Mandel-Agol plus radial-integration power-2/nonlinear laws; ExoCommons provides an optional adapter to grade installed batman builds against the 50-digit oracle."
+      }
+    },
+    {
+      "id": "tool-exocommons-harness",
+      "label": "ExoCommons Harness",
+      "kind": "analysis_tool",
+      "stage": "modeling",
+      "url": "https://exocommons.pages.dev/#benchmarks",
+      "repo": "https://github.com/Cody-Stevens/exocommons",
+      "summary": "Differential verification and CI benchmark suite grading transit forward models, exposure supersampling, LDC3 limb-darkening priors, and SPOC vetting pipelines against a 50-digit mpmath oracle.",
+      "tagline": "50-digit oracle verification suite for transit math",
+      "tracks": [
+        "beginner",
+        "intermediate",
+        "expert"
+      ],
+      "status": "active",
+      "tags": [
+        "verification",
+        "benchmarks",
+        "mpmath",
+        "transit-model",
+        "vetting"
+      ],
+      "core_beginner": true,
+      "benchmark_refs": [
+        "f32_precision_collapse",
+        "ma_f64_inner_tangency_pole",
+        "exposure_binning_1800s",
+        "ldc3_cone_approximation",
+        "pdcsap_double_crowding"
+      ],
+      "explainer": {
+        "beginner": "ExoCommons' open test bench that checks transit equations, 30-minute exposure blur, limb-darkening cubes, and TESS data quirks against a 50-digit reference calculator so subtle math bugs are visible to everyone.",
+        "intermediate": "Reproducible Python CLI (`exocommons-bench run --only transit|exposure|ldc3|vetting`) with deterministic CI gates separating reference accuracy passes from documented float32, pole, cadence, and crowding pitfalls.",
+        "expert": "Differential verification harness built on a 50-digit mpmath tanh-sinh radial oracle (`oracle.py`) plus optional external adapters for batman and jaxoplanet, emitting strict RFC-8259 JSON and commit-pinned source pointers."
+      }
     },
     {
       "id": "tool-squishyplanet",
@@ -440,6 +737,7 @@
       "url": "https://squishyplanet.readthedocs.io/",
       "repo": "https://github.com/ben-cassese/squishyplanet",
       "summary": "JAX-powered forward model for oblate, triaxial, and ringed transiting exoplanets supporting differentiable light-curve inference.",
+      "tagline": "JAX transit model for oblate, ringed worlds",
       "tracks": [
         "expert"
       ],
@@ -449,7 +747,16 @@
         "oblateness",
         "rings",
         "transit-model"
-      ]
+      ],
+      "core_beginner": false,
+      "benchmark_refs": [
+        "f32_precision_collapse"
+      ],
+      "explainer": {
+        "beginner": "A specialized transit-modeling package that goes beyond round spheres to model spinning, slightly squished planets and Saturn-like ring systems in high-precision JWST light curves.",
+        "intermediate": "JAX-differentiable forward model for oblate/triaxial occultors and rings; like jaxoplanet, requires `jax_enable_x64=True` to resolve subtle ~10 to 100 ppm oblateness signatures during ingress and egress.",
+        "expert": "Polynomial-limb-darkened non-spherical occultation solver in JAX targeting JWST-era oblateness and exoring inference where sub-10 ppm ingress residual control in float64 is critical."
+      }
     },
     {
       "id": "tool-tls",
@@ -459,6 +766,7 @@
       "url": "https://transitleastsquares.readthedocs.io/",
       "repo": "https://github.com/hippke/tls",
       "summary": "Transit search algorithm using physical limb-darkened ingress/egress templates to recover shallower periodic transits than box-shaped BLS.",
+      "tagline": "Limb-darkened transit search periodogram in Python",
       "tracks": [
         "beginner",
         "intermediate",
@@ -469,7 +777,14 @@
         "transit-search",
         "periodogram",
         "python"
-      ]
+      ],
+      "core_beginner": false,
+      "benchmark_refs": [],
+      "explainer": {
+        "beginner": "A Python search engine that slides realistic curved planet-dip shapes across a star's brightness curve, catching faint Earth-sized planets that simpler square-box searches can miss.",
+        "intermediate": "Drop-in Python upgrade over Box Least Squares (Hippke & Heller 2019) using physical limb-darkened templates and stellar density priors to boost signal detection efficiency on TESS and Kepler curves.",
+        "expert": "Optimal matched-filter periodic transit search using batman-derived limb-darkened ingress/egress templates over an empirical stellar mass-radius grid, improving small-planet SDE over boxcar BLS."
+      }
     },
     {
       "id": "tool-exofastv2",
@@ -479,6 +794,7 @@
       "url": "https://github.com/jdeast/EXOFASTv2",
       "repo": "https://github.com/jdeast/EXOFASTv2",
       "summary": "Global exoplanet fitting suite jointly modeling multi-band transits, radial velocities, astrometry, SEDs, and MIST stellar evolutionary tracks.",
+      "tagline": "Global transit, RV, and host-star fitter",
       "tracks": [
         "expert"
       ],
@@ -488,7 +804,14 @@
         "sed",
         "rv",
         "transit-model"
-      ]
+      ],
+      "core_beginner": false,
+      "benchmark_refs": [],
+      "explainer": {
+        "beginner": "An all-in-one research fitting package that combines space transits, star-wobble velocities, star colors, and stellar evolution models simultaneously to publish a single self-consistent planet solution.",
+        "intermediate": "IDL-based global MCMC suite (Eastman et al. 2019) coupling multi-band transits, radial velocities, Gaia parallaxes, VizieR broadband SEDs, and MIST/Torres stellar models with self-consistent uncertainties.",
+        "expert": "Differential-evolution MCMC global modeling framework enforcing physical consistency across host density, SED/parallax bolometric flux, MIST isochrones, Claret limb-darkening priors, and joint transit+RV dynamics."
+      }
     },
     {
       "id": "tool-petitradtrans",
@@ -498,6 +821,7 @@
       "url": "https://petitradtrans.readthedocs.io/",
       "repo": "https://gitlab.com/mauricemolli/petitRADTRANS",
       "summary": "Radiative transfer and atmospheric retrieval package calculating transmission and emission spectra at correlated-k and line-by-line resolutions.",
+      "tagline": "Open atmospheric spectra and retrieval package",
       "tracks": [
         "intermediate",
         "expert"
@@ -508,7 +832,14 @@
         "radiative-transfer",
         "retrieval",
         "jwst"
-      ]
+      ],
+      "core_beginner": true,
+      "benchmark_refs": [],
+      "explainer": {
+        "beginner": "An open-source software toolkit that simulates how light filters through an exoplanet's air, helping astronomers figure out which gases and clouds match a JWST spectrum.",
+        "intermediate": "Python/Fortran radiative-transfer library (Molliere et al. 2019) supporting correlated-k (R ~ 1000) and line-by-line (R ~ 10^6) transmission and emission spectra plus nested-sampling retrievals.",
+        "expert": "Fast 1D radiative-transfer forward model and retrieval engine with scattering clouds, equilibrium/free chemistry, and high-resolution cross-correlation support for JWST and ground ELTs."
+      }
     },
     {
       "id": "tool-poseidon",
@@ -518,6 +849,7 @@
       "url": "https://poseidon-retrievals.readthedocs.io/",
       "repo": "https://github.com/MartianColonist/POSEIDON",
       "summary": "Multidimensional exoplanet atmospheric radiative transfer and Bayesian retrieval code for JWST, HST, and ground-based spectra.",
+      "tagline": "Multidimensional atmospheric retrieval code for JWST",
       "tracks": [
         "intermediate",
         "expert"
@@ -528,7 +860,14 @@
         "retrieval",
         "multidimensional",
         "jwst"
-      ]
+      ],
+      "core_beginner": false,
+      "benchmark_refs": [],
+      "explainer": {
+        "beginner": "A Python package that models exoplanet atmospheres with different conditions on the morning side, evening side, and dayside so astronomers can interpret sharp JWST spectra without oversimplifying a planet to one temperature.",
+        "intermediate": "Open Python retrieval code (MacDonald 2023) supporting 1D, 2D (morning/evening terminator), and 3D atmospheric geometries, inhomogeneous clouds, and stellar contamination (spots/faculae) terms.",
+        "expert": "Multidimensional opacity-sampling radiative transfer and PyMultiNest retrieval framework handling 2D/3D limb asymmetries, Mie aerosols, and transit light source effect (TLSE) stellar heterogeneity."
+      }
     },
     {
       "id": "tool-astroimagej",
@@ -538,6 +877,7 @@
       "url": "https://www.astro.louisville.edu/software/astroimagej/",
       "repo": "https://github.com/AstroImageJ",
       "summary": "Interactive aperture photometry, seeing-profile inspection, and multi-aperture clearing tool standard in TFOP SG1 ground-based TESS follow-up.",
+      "tagline": "Standard ground photometry tool for TESS follow-up",
       "tracks": [
         "beginner",
         "intermediate",
@@ -549,7 +889,14 @@
         "sg1",
         "ground-based",
         "vetting"
-      ]
+      ],
+      "core_beginner": false,
+      "benchmark_refs": [],
+      "explainer": {
+        "beginner": "A desktop astronomy program that measures star brightness from ground-based telescope photos and checks every nearby star in the frame to verify which star actually dimmed.",
+        "intermediate": "Standard TFOP Subgroup 1 tool (Collins et al. 2017) for calibrated multi-aperture differential photometry, transit detrending, and nearby eclipsing binary (NEB) clearing plots uploaded to ExoFOP-TESS.",
+        "expert": "Interactive multi-aperture CCD/CMOS photometry and transit fitting workbench producing standardized TFOP SG1 BJD_TDB light curves, airmass/FWHM detrend models, and Delta_m NEB clearing tables."
+      }
     },
     {
       "id": "tool-exotic",
@@ -559,6 +906,7 @@
       "url": "https://github.com/rzellem/EXOTIC",
       "repo": "https://github.com/rzellem/EXOTIC",
       "summary": "Open-source Python transit reduction and light-curve fitting pipeline built for NASA Exoplanet Watch citizen-science observers.",
+      "tagline": "Citizen-science transit reduction pipeline in Python",
       "tracks": [
         "beginner",
         "intermediate"
@@ -569,7 +917,14 @@
         "photometry",
         "ephemeris",
         "python"
-      ]
+      ],
+      "core_beginner": true,
+      "benchmark_refs": [],
+      "explainer": {
+        "beginner": "A free NASA-supported Python tool (also runnable in Google Colab) that turns backyard or robotic telescope photos into clean transit light curves and submits updated planet timings to NASA Exoplanet Watch.",
+        "intermediate": "Automates plate solving, optimal aperture selection, comparison-star optimization, nested-sampling transit fits, and AAVSO-formatted outputs directly from FITS image sequences.",
+        "expert": "Standardized citizen-science differential photometry pipeline (Zellem et al. 2020) querying NASA Exoplanet Archive priors and publishing uniform BJD_TDB mid-transit times to AAVSO."
+      }
     },
     {
       "id": "tool-ldc3",
@@ -579,6 +934,7 @@
       "url": "https://github.com/davidkipping/LDC3",
       "repo": "https://github.com/davidkipping/LDC3",
       "summary": "Implementation of Kipping (2016)'s unit-cube reparametrization of the Sing (2009) three-parameter stellar limb-darkening law.",
+      "tagline": "Unit-cube prior map for 3-parameter limb darkening",
       "tracks": [
         "intermediate",
         "expert"
@@ -589,7 +945,16 @@
         "priors",
         "mcmc",
         "cool-worlds"
-      ]
+      ],
+      "core_beginner": false,
+      "benchmark_refs": [
+        "ldc3_cone_approximation"
+      ],
+      "explainer": {
+        "beginner": "A math utility from Columbia's Cool Worlds Lab that turns three simple 0-to-1 slider numbers into realistic 3-parameter stellar edge-darkening curves for transit fits.",
+        "intermediate": "Maps (alpha_h, alpha_r, alpha_t) in [0, 1]^3 to Sing (2009) coefficients (c2, c3, c4) with ~98.2% validity and ~94.0% coverage; run in float64 and guard c2 + c3 + c4 <= 1 near alpha_h = 1.",
+        "expert": "Canonical Kipping (2016, MNRAS 455, 1680) circular-cone approximation for Sing (2009) 3-parameter limb darkening; audited in ExoCommons across round-trip error, 200-pt mu validity, coverage, KS uniformity, and 8 corners."
+      }
     },
     {
       "id": "lab-cool-worlds",
@@ -599,6 +964,7 @@
       "url": "https://coolworlds.astro.columbia.edu/",
       "repo": "https://github.com/davidkipping",
       "summary": "Columbia University research group studying exoplanet transits, limb-darkening parametrizations (LDC3), exomoons, and statistical vetting methods.",
+      "tagline": "Columbia group advancing transit math and priors",
       "tracks": [
         "intermediate",
         "expert"
@@ -609,7 +975,17 @@
         "columbia",
         "limb-darkening",
         "statistics"
-      ]
+      ],
+      "core_beginner": false,
+      "benchmark_refs": [
+        "exposure_binning_1800s",
+        "ldc3_cone_approximation"
+      ],
+      "explainer": {
+        "beginner": "David Kipping's astronomy research group at Columbia University, known for foundational papers on transit timing, exposure-time blur, limb-darkening priors, and searches for exomoons.",
+        "intermediate": "Authors of the Kipping (2010) exposure-time binning framework and Kipping (2013/2016) quadratic and 3-parameter (LDC3) limb-darkening reparametrizations benchmarked in ExoCommons.",
+        "expert": "Columbia University observational/statistical exoplanet lab publishing open code (`LDC3`, `LUNA`, `forecaster`) and analytical transit-modeling methods."
+      }
     },
     {
       "id": "lab-tfop",
@@ -619,6 +995,7 @@
       "url": "https://tess.mit.edu/followup/",
       "repo": null,
       "summary": "International follow-up working group organized into subgroups (SG1 seeing-limited photometry, SG2 recon spectroscopy, SG3 high-res imaging, SG4 precise RVs, SG5 space photometry).",
+      "tagline": "Global working group vetting TESS planet candidates",
       "tracks": [
         "intermediate",
         "expert"
@@ -629,7 +1006,14 @@
         "coordination",
         "tess",
         "subgroups"
-      ]
+      ],
+      "core_beginner": false,
+      "benchmark_refs": [],
+      "explainer": {
+        "beginner": "A worldwide network of hundreds of professional and advanced amateur observers organized into five specialized teams to check TESS planet candidates from the ground and confirm real worlds.",
+        "intermediate": "Coordinates SG1 (seeing-limited photometry), SG2 (recon spectroscopy), SG3 (high-resolution speckle/AO imaging), SG4 (precise RVs), and SG5 (space photometry), logging dispositions on ExoFOP-TESS.",
+        "expert": "MIT-led TESS follow-up governance framework mitigating blend contamination and telescope oversubscription through standardized SG1-SG5 disposition workflows."
+      }
     },
     {
       "id": "lab-nexsci",
@@ -639,6 +1023,7 @@
       "url": "https://nexsci.caltech.edu/",
       "repo": null,
       "summary": "NASA Exoplanet Science Institute at Caltech operating the NASA Exoplanet Archive, ExoFOP-TESS, Keck/NASA observing time allocation, and community workshops.",
+      "tagline": "NASA institute operating Exoplanet Archive and ExoFOP",
       "tracks": [
         "beginner",
         "intermediate",
@@ -650,7 +1035,14 @@
         "archive-operator",
         "caltech",
         "nasa"
-      ]
+      ],
+      "core_beginner": false,
+      "benchmark_refs": [],
+      "explainer": {
+        "beginner": "NASA's science operations center at Caltech that runs the official Exoplanet Archive, coordinates ExoFOP-TESS follow-up, and hosts the annual Sagan Exoplanet Summer Workshop.",
+        "intermediate": "Maintains canonical confirmed-planet TAP tables, assigns table DOIs (NEA12, NEA13, ExoFOP3), and administers NASA observing time on Keck and partner facilities.",
+        "expert": "Caltech/IPAC science operations hub managing NASA exoplanet archival stewardship, IVOA TAP compliance, and community pipeline workshops."
+      }
     },
     {
       "id": "gap-followup-allocation",
@@ -660,6 +1052,7 @@
       "url": "https://science.nasa.gov/exoplanets/exep-science/",
       "repo": null,
       "summary": "NASA ExEP/ExoPAG science gap: demand for high-precision RV, high-resolution imaging, and ground photometry exceeds available telescope time across thousands of TESS candidates.",
+      "tagline": "NASA gap: scarce follow-up telescope time",
       "tracks": [
         "intermediate",
         "expert"
@@ -669,7 +1062,14 @@
         "exep-gap",
         "followup",
         "prioritization"
-      ]
+      ],
+      "core_beginner": false,
+      "benchmark_refs": [],
+      "explainer": {
+        "beginner": "Space telescopes find thousands of planet candidates faster than big ground telescopes can check them all, creating a bottleneck that citizen observers and better prioritization tools help relieve.",
+        "intermediate": "Official NASA ExEP/ExoPAG bottleneck: thousands of TESS TOIs compete for limited RV spectrograph and AO imaging nights, making automated vetting and distributed SG1/citizen photometry high-leverage.",
+        "expert": "Documented NASA ExEP Science Gap in ground-based mass-measurement and confirmation capacity; motivates open prioritization metrics, robotic small-telescope networks, and low-FPP statistical validation."
+      }
     },
     {
       "id": "gap-blended-fp-vetting",
@@ -679,6 +1079,7 @@
       "url": "https://science.nasa.gov/exoplanets/exep-science/",
       "repo": null,
       "summary": "NASA ExEP/ExoPAG science gap: large 21-arcsec TESS pixels blend nearby eclipsing binaries and bound companions, biasing transit depths and planet radii without high-resolution vetting.",
+      "tagline": "NASA gap: blended neighbor stars mimic planets",
       "tracks": [
         "beginner",
         "intermediate",
@@ -690,7 +1091,16 @@
         "blends",
         "crowding",
         "vetting"
-      ]
+      ],
+      "core_beginner": false,
+      "benchmark_refs": [
+        "pdcsap_double_crowding"
+      ],
+      "explainer": {
+        "beginner": "Because TESS camera pixels cover wide patches of sky, a faint eclipsing pair of stars next door can blur into the target star and impersonate a small planet, or dilute a real planet's measured size.",
+        "intermediate": "Official NASA ExEP gap driven by TESS's 21-arcsec pixels: requires Gaia DR3 RUWE/neighbor queries, CROWDSAP dilution discipline, TRICERATOPS FPP/NFPP, Planet Patrol pixel checks, and SG1/SG3 clearing.",
+        "expert": "Astrophysical blend contamination gap (companions down to Delta_m ~ 8.25 mag can mimic 250 ppm transits); couples pixel-level centroid vetting, Gaia astrometric excess noise, and accurate crowding corrections."
+      }
     },
     {
       "id": "gap-stellar-activity-rv",
@@ -700,6 +1110,7 @@
       "url": "https://science.nasa.gov/exoplanets/exep-science/",
       "repo": null,
       "summary": "NASA ExEP/ExoPAG science gap: magnetic starspots, faculae, granulation, and stellar rotation signals mask sub-m/s radial-velocity signatures and contaminate transmission spectra.",
+      "tagline": "NASA gap: starspots mask tiny planet signals",
       "tracks": [
         "intermediate",
         "expert"
@@ -710,7 +1121,14 @@
         "stellar-activity",
         "rv",
         "tlse"
-      ]
+      ],
+      "core_beginner": false,
+      "benchmark_refs": [],
+      "explainer": {
+        "beginner": "Stars are not smooth light bulbs: boiling gas, dark starspots, and bright magnetic patches make stars flicker and wobble, hiding the tiny tug of Earth-sized planets and mimicking atmospheric molecules.",
+        "intermediate": "Official NASA ExEP gap limiting extreme-precision radial velocities (sub-m/s) and JWST transmission spectroscopy via the Transit Light Source Effect (TLSE) from unocculted spots and faculae.",
+        "expert": "Stellar variability noise floor (granulation, oscillations, rotational spot modulation, chromospheric activity) governing both EPRV mass recovery of Earth analogs and TLSE contamination in M-dwarf spectra."
+      }
     },
     {
       "id": "gap-atmospheric-opacity",
@@ -720,6 +1138,7 @@
       "url": "https://science.nasa.gov/exoplanets/exep-science/",
       "repo": null,
       "summary": "NASA ExEP/ExoPAG science gap: incomplete molecular line lists, pressure-broadening grids, cloud microphysics, and expensive 3D radiative transfer limit JWST and Ariel retrievals.",
+      "tagline": "NASA gap: opacity lists and 3D retrieval limits",
       "tracks": [
         "expert"
       ],
@@ -729,7 +1148,14 @@
         "opacity",
         "retrieval",
         "atmospheres"
-      ]
+      ],
+      "core_beginner": false,
+      "benchmark_refs": [],
+      "explainer": {
+        "beginner": "Reading a planet's atmosphere from JWST spectra requires lab-measured light absorption patterns for hot exotic gases and fast 3D cloud models, many of which are still incomplete.",
+        "intermediate": "Official NASA ExEP gap: laboratory/ab-initio opacity completeness, H2/He/CO2 pressure broadening, aerosol microphysics, and 3D retrieval runtime bottleneck interpretation of JWST and future Ariel spectra.",
+        "expert": "Forward-model systematics gap in atmospheric retrievals where cross-section accuracy, non-LTE/disequilibrium chemistry, and 3D GCM-to-retrieval coupling dominate precision JWST error budgets."
+      }
     },
     {
       "id": "gap-ephemeris-drift",
@@ -739,6 +1165,7 @@
       "url": "https://science.nasa.gov/exoplanets/exep-science/",
       "repo": null,
       "summary": "NASA ExEP/ExoPAG science gap: period uncertainties grow over multi-year baselines, creating multi-hour transit prediction drift that wastes JWST and Ariel observing windows unless refreshed.",
+      "tagline": "NASA gap: stale planet crossing times drift",
       "tracks": [
         "beginner",
         "intermediate",
@@ -750,7 +1177,14 @@
         "ephemeris",
         "timing",
         "jwst-ariel"
-      ]
+      ],
+      "core_beginner": false,
+      "benchmark_refs": [],
+      "explainer": {
+        "beginner": "If a planet's orbital period is off by even a few seconds, after hundreds of orbits the predicted crossing time drifts by hours, risking wasted time on space telescopes unless observers re-time the planet.",
+        "intermediate": "Official NASA ExEP gap addressed directly by ExoClock and NASA Exoplanet Watch: propagated timing error grows linearly with orbit count (`N * sigma_P`), demanding ongoing BJD_TDB updates.",
+        "expert": "Linear ephemeris uncertainty growth (`sigma_T = sqrt(sigma_T0^2 + E^2 sigma_P^2)`) plus UTC-to-TDB (69.184 s) metadata errors threatening JWST and Ariel Phase-2 scheduling efficiency."
+      }
     },
     {
       "id": "cs-exoclock",
@@ -760,6 +1194,7 @@
       "url": "https://www.exoclock.space/",
       "repo": null,
       "summary": "Open international monitoring network coordinating amateur and professional small telescopes to keep transit ephemerides fresh for ESA Ariel targets.",
+      "tagline": "Global observer network updating Ariel transit times",
       "tracks": [
         "beginner",
         "intermediate"
@@ -770,7 +1205,14 @@
         "ephemeris",
         "ariel",
         "small-telescopes"
-      ]
+      ],
+      "core_beginner": true,
+      "benchmark_refs": [],
+      "explainer": {
+        "beginner": "An international project where amateur astronomers with modest backyard telescopes photograph known exoplanet transits to keep crossing schedules sharp for Europe's upcoming Ariel mission, earning paper co-authorship.",
+        "intermediate": "Maintains a prioritized scheduling portal for >500 Ariel candidate targets, validates submitted light curves uniformly, and publishes periodic ephemeris catalogs with contributor co-authorship.",
+        "expert": "ESA Ariel Ephemerides Working Group citizen-pro network mitigating multi-year O-C drift across the Ariel Mission Reference Sample using standardized BJD_TDB validation."
+      }
     },
     {
       "id": "cs-exoplanet-watch",
@@ -780,6 +1222,7 @@
       "url": "https://science.nasa.gov/exoplanets/exoplanet-watch/",
       "repo": "https://github.com/rzellem/EXOTIC",
       "summary": "NASA citizen-science program inviting observers (with personal or robotic telescopes) to reduce transits via EXOTIC and publish updated ephemerides to AAVSO and NASA archives.",
+      "tagline": "NASA citizen program keeping transit timings fresh",
       "tracks": [
         "beginner",
         "intermediate"
@@ -790,7 +1233,14 @@
         "ephemeris",
         "exotic",
         "nasa"
-      ]
+      ],
+      "core_beginner": true,
+      "benchmark_refs": [],
+      "explainer": {
+        "beginner": "A NASA program anyone can join even without owning a telescope: you can request free robotic telescope images, run EXOTIC in your browser, and publish real transit timing updates used by JWST planners.",
+        "intermediate": "Pairs MicroObservatory archival data or personal telescopes with the EXOTIC reduction pipeline, archiving vetted light curves in the AAVSO Exoplanet Database with observer credit and co-authorship paths.",
+        "expert": "NASA JPL-led distributed ephemeris maintenance initiative feeding homogeneous EXOTIC BJD_TDB transit mid-times into AAVSO and mission target-scheduling pipelines."
+      }
     },
     {
       "id": "cs-planet-hunters-tess",
@@ -800,6 +1250,7 @@
       "url": "https://www.zooniverse.org/projects/nora-dot-eisner/planet-hunters-tess",
       "repo": null,
       "summary": "Zooniverse citizen-science project where volunteers visually inspect TESS light curves to spot single-transit and long-period candidates missed by automated pipelines.",
+      "tagline": "Browser citizen search for missed TESS planets",
       "tracks": [
         "beginner"
       ],
@@ -809,7 +1260,14 @@
         "zooniverse",
         "visual-search",
         "tess"
-      ]
+      ],
+      "core_beginner": true,
+      "benchmark_refs": [],
+      "explainer": {
+        "beginner": "A free Zooniverse website where anyone with a browser examines real TESS starlight graphs to flag planet dips that automated algorithms missed, especially long-period planets that cross only once.",
+        "intermediate": "Crowdsources visual inspection of 2-minute TESS light curves to recover single-transit and multi-system candidates, promoting top signals as Community TOIs (CTOIs) on ExoFOP-TESS.",
+        "expert": "Human-in-the-loop complement to automated SPOC/TPS multi-transit pipelines, recovering outer long-period planets (P > 27 d) with volunteer co-authorship on discovery papers."
+      }
     },
     {
       "id": "cs-planet-patrol",
@@ -819,6 +1277,7 @@
       "url": "https://www.zooniverse.org/projects/vvkostov/planet-patrol",
       "repo": null,
       "summary": "Zooniverse vetting project examining TESS target pixel images and centroid shifts to separate true planetary transits from blended background eclipsing binaries.",
+      "tagline": "Citizen pixel vetting to reject TESS blends",
       "tracks": [
         "beginner",
         "intermediate"
@@ -829,7 +1288,14 @@
         "zooniverse",
         "blends",
         "vetting"
-      ]
+      ],
+      "core_beginner": true,
+      "benchmark_refs": [],
+      "explainer": {
+        "beginner": "A browser-based NASA/SETI Zooniverse project where volunteers inspect zoomed-in TESS camera snapshots to tell whether a dip truly happened on the target star or came from a neighbor star.",
+        "intermediate": "Combines human visual inspection of TESS target pixel stamps and difference images with machine-learning triage to reject blended background eclipsing binaries and scattered-light artifacts.",
+        "expert": "Crowdsourced difference-image centroid vetting (Kostov et al.) screening TESS Full Frame Image candidates for off-target photo-center shifts prior to TFOP follow-up."
+      }
     },
     {
       "id": "cs-openastronomy",
@@ -839,6 +1305,7 @@
       "url": "https://openastronomy.org/",
       "repo": "https://github.com/OpenAstronomy",
       "summary": "Umbrella collaboration connecting open-source astronomy software organizations (including Astropy, SunPy, and yt) with new contributors and mentorship programs.",
+      "tagline": "Open-source umbrella connecting astronomy code contributors",
       "tracks": [
         "beginner",
         "intermediate",
@@ -849,7 +1316,14 @@
         "open-source",
         "mentorship",
         "astronomy-software"
-      ]
+      ],
+      "core_beginner": false,
+      "benchmark_refs": [],
+      "explainer": {
+        "beginner": "A welcoming hub for programmers and students who want to contribute code, tests, or documentation to open-source astronomy libraries like Astropy and Lightkurve.",
+        "intermediate": "Coordinates Google Summer of Code fellowships, contributor onboarding, and shared engineering practices across Astropy, SunPy, JuliaAstro, and partner astrophysics repositories.",
+        "expert": "Cross-project open-source astronomy software alliance sustaining core scientific Python/Julia infrastructure and mentorship pipelines."
+      }
     }
   ],
   "edges": [
@@ -1068,6 +1542,36 @@
       "target": "lib-jaxoplanet",
       "relation": "benchmarks",
       "label": "Cross-checked for transit flux accuracy in ppm"
+    },
+    {
+      "source": "tool-exocommons-harness",
+      "target": "tool-batman",
+      "relation": "benchmarks",
+      "label": "Cross-checks Mandel-Agol accuracy and optional batman adapter"
+    },
+    {
+      "source": "tool-exocommons-harness",
+      "target": "lib-jaxoplanet",
+      "relation": "benchmarks",
+      "label": "Demonstrates float32 JAX pitfall and supports optional jaxoplanet adapter"
+    },
+    {
+      "source": "tool-exocommons-harness",
+      "target": "tool-ldc3",
+      "relation": "benchmarks",
+      "label": "Audits Kipping (2016) LDC3 validity, coverage, and corners"
+    },
+    {
+      "source": "tool-exocommons-harness",
+      "target": "tool-triceratops",
+      "relation": "benchmarks",
+      "label": "Audits CROWDSAP dilution, NEB blends, and TRILEGAL fallback"
+    },
+    {
+      "source": "tool-exocommons-harness",
+      "target": "tool-squishyplanet",
+      "relation": "benchmarks",
+      "label": "Benchmarks float64 transit precision needed by JAX forward models"
     },
     {
       "source": "tool-squishyplanet",

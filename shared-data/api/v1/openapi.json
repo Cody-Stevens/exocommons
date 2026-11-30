@@ -142,6 +142,24 @@
         }
       }
     },
+    "/api/v1/glossary.json": {
+      "get": {
+        "operationId": "getGlossary",
+        "summary": "Track-adapted glossary of exoplanet photometry, transit math, and archive verification terms",
+        "responses": {
+          "200": {
+            "description": "Glossary terminology document",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GlossaryDocument"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/validator-spec.json": {
       "get": {
         "operationId": "getValidatorSpec",
@@ -350,12 +368,19 @@
         "type": "object",
         "required": [
           "schema_version",
+          "stages",
           "nodes",
           "edges"
         ],
         "properties": {
           "schema_version": {
             "type": "string"
+          },
+          "stages": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
           },
           "nodes": {
             "type": "array",
@@ -367,6 +392,58 @@
             "type": "array",
             "items": {
               "type": "object"
+            }
+          }
+        }
+      },
+      "GlossaryTerm": {
+        "type": "object",
+        "required": [
+          "id",
+          "term",
+          "aliases",
+          "beginner",
+          "intermediate",
+          "expert"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "term": {
+            "type": "string"
+          },
+          "aliases": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "beginner": {
+            "type": "string"
+          },
+          "intermediate": {
+            "type": "string"
+          },
+          "expert": {
+            "type": "string"
+          }
+        }
+      },
+      "GlossaryDocument": {
+        "type": "object",
+        "required": [
+          "schema_version",
+          "terms"
+        ],
+        "properties": {
+          "schema_version": {
+            "type": "string"
+          },
+          "terms": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GlossaryTerm"
             }
           }
         }

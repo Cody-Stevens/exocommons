@@ -11,6 +11,7 @@
     "ecosystem": "./api/v1/ecosystem.json",
     "tracks": "./api/v1/tracks.json",
     "programs": "./api/v1/programs.json",
+    "glossary": "./api/v1/glossary.json",
     "validator_spec": "./api/v1/validator-spec.json",
     "openapi": "./api/v1/openapi.json",
     "benchmarks": "./benchmarks.json"
@@ -18,10 +19,12 @@
   "counts": {
     "archives": 7,
     "recipes": 14,
-    "ecosystem_nodes": 42,
-    "ecosystem_edges": 65,
+    "ecosystem_stages": 7,
+    "ecosystem_nodes": 43,
+    "ecosystem_edges": 70,
     "tracks": 3,
-    "programs": 6
+    "programs": 6,
+    "glossary_terms": 20
   },
   "cli": {
     "package": "exocommons-archive",

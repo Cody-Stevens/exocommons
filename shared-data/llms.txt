@@ -10,6 +10,7 @@
 - `./api/v1/ecosystem.json`: Descriptive typed graph of missions, archives, core libraries, analysis tools, labs, NASA ExEP science gaps, and citizen-science programs
 - `./api/v1/tracks.json`: Step-by-step checklists for beginner, intermediate, and expert tracks
 - `./api/v1/programs.json`: Active citizen-science programs and verified lab need submission template
+- `./api/v1/glossary.json`: Track-adapted definitions (beginner, intermediate, expert) for core transit math, photometry, and archive verification terms
 - `./api/v1/validator-spec.json`: Validator check IDs, TESS SPOC QUALITY bitmask table, and time-system constants
 - `./api/v1/openapi.json`: OpenAPI 3.1.0 schema for this static API
 

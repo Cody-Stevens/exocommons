@@ -1,6 +1,11 @@
 {
-  "schema_version": "1.0.0",
-  "generated_at": "2026-11-30T17:20:35Z",
+  "schema_version": "1.1.0",
+  "generated_at": "2026-11-30T18:52:46Z",
+  "repo": {
+    "url": "https://github.com/Cody-Stevens/exocommons",
+    "commit": "e9e1393809149cccd7b3a250038aa283a31ba3f8"
+  },
+  "reproduce_cmd": "cd packages/harness && uv run exocommons-bench run --out-json ../../shared-data/benchmarks.json --out-md ../../shared-data/benchmark-report.md",
   "environment": {
     "python": "3.13.16",
     "numpy": "2.5.5",
@@ -11,53 +16,277 @@
     "total_checks": 12,
     "passed_gates": 8,
     "failed_gates": 4,
+    "reference_passed": 8,
+    "reference_failed": 0,
+    "pitfalls_confirmed": 4,
     "headline_findings": [
       {
         "id": "f32_precision_collapse",
+        "chapter": "transit",
         "title": "Naive float32 Mandel-Agol fails near contact and terrestrial scales",
         "metric": "100,961.6 ppm peak error (7/8 regimes failed)",
-        "detail": "Single-precision Mandel-Agol peaks at 100,961.6 ppm in inner_tangency_z_eq_p and produces 49.0 ppm error on a 1.15 ppm terrestrial transit (p=0.001), reproducing the default float32 JAX trap.",
-        "severity": "critical"
+        "detail": "ExoCommons' in-repo single-precision Mandel-Agol reference peaks at 100,961.6 ppm in inner_tangency_z_eq_p and produces 49.0 ppm error on a 1.15 ppm terrestrial transit (p=0.001), reproducing the default float32 JAX numerical precision pitfall.",
+        "severity": "critical",
+        "gate_kind": "pitfall",
+        "evidence": [
+          {
+            "section": "transit_regime",
+            "id": "inner_tangency_z_eq_p"
+          },
+          {
+            "section": "transit_regime",
+            "id": "small_terrestrial_p0001"
+          },
+          {
+            "section": "transit_regime",
+            "id": "second_third_contact"
+          }
+        ],
+        "related_nodes": [
+          "tool-exocommons-harness",
+          "lib-jaxoplanet",
+          "tool-batman",
+          "tool-squishyplanet"
+        ],
+        "related_archives": [
+          "mast-tess"
+        ],
+        "reproduce_cmd": "uv run exocommons-bench run --only transit",
+        "source": {
+          "path": "packages/harness/src/exocommons_harness/transit_diff.py",
+          "symbol": "mandel_agol_f32_scalar",
+          "line": 195
+        },
+        "explainer": {
+          "beginner": "A small rocky planet blocks only a few parts per million (ppm, or millionths) of its star's light. Standard 32-bit decimal math (float32, roughly 7 digits of precision) loses those tiny differences when subtracting nearly equal numbers near a star's center or edge, creating errors up to 100,962 ppm. Note: this test runs ExoCommons' own reference float32 function (not batman or jaxoplanet directly) to show why transit code needs 64-bit precision (float64).",
+          "intermediate": "JAX defaults to float32 unless you explicitly enable 64-bit mode. Running ExoCommons' strict float32 Mandel-Agol function (mandel_agol_f32_scalar) fails 7/8 geometric regimes, peaking at 100,961.6 ppm near z = p and 49.0 ppm on a 1.15 ppm p = 0.001 transit. Always call jax.config.update('jax_enable_x64', True) before importing or JIT-compiling transit models in jaxoplanet or squishyplanet.",
+          "expert": "In-repo reference evaluation of Mandel & Agol (2002, ApJ 580, L171) in strict IEEE-754 binary32 using Bulirsch (1969) cel (packages/harness/src/exocommons_harness/transit_diff.py:L195, mandel_agol_f32_scalar), graded against the 50-digit mpmath oracle. Catastrophic cancellation in (q/a)*Pi and 1 - (1 - p^2)^(3/2) yields 100,961.6 ppm peak error in inner_tangency_z_eq_p (p=0.1, u1=0.3, u2=0.2) and 49.0 ppm at p=0.001. Optional external adapters run: none installed in this run."
+        }
       },
       {
         "id": "ma_f64_inner_tangency_pole",
+        "chapter": "transit",
         "title": "Canonical float64 Mandel-Agol spikes within 1e-12 of z = p",
         "metric": "12.43 ppm at inner_tangency_z_eq_p vs. 5.00e-06 ppm for GL-64",
-        "detail": "Direct evaluation of (q/a)*Pi in canonical Mandel-Agol (2002) suffers cancellation near abs(z - p) <= 1e-10, whereas cosine-substituted 64-node Gauss-Legendre stays below 0.00001 ppm across all 8 pathological regimes with 0 NaNs.",
-        "severity": "warn"
+        "detail": "Direct evaluation of (q/a)*Pi in ExoCommons' canonical Mandel-Agol (2002) float64 reference suffers cancellation near abs(z - p) <= 1e-10, whereas cosine-substituted 64-node Gauss-Legendre stays below 0.00001 ppm across all 8 pathological regimes with 0 NaNs.",
+        "severity": "warn",
+        "gate_kind": "pitfall",
+        "evidence": [
+          {
+            "section": "transit_regime",
+            "id": "inner_tangency_z_eq_p"
+          },
+          {
+            "section": "transit_regime",
+            "id": "large_companion_p05"
+          }
+        ],
+        "related_nodes": [
+          "tool-exocommons-harness",
+          "tool-batman",
+          "lib-jaxoplanet"
+        ],
+        "related_archives": [
+          "mast-tess"
+        ],
+        "reproduce_cmd": "uv run exocommons-bench run --only transit",
+        "source": {
+          "path": "packages/harness/src/exocommons_harness/transit_diff.py",
+          "symbol": "mandel_agol_f64_scalar",
+          "line": 55
+        },
+        "explainer": {
+          "beginner": "Even with 64-bit precision (float64), the classic textbook transit formula divides by (z - p)^2, which nearly equals zero at the moment the planet's rim touches the center of the star. That near-zero division causes a brief 12.43 ppm spike in ExoCommons' textbook reference function, while our smooth 64-point Gauss-Legendre solver avoids the division and stays below 0.00001 ppm. This checks ExoCommons' in-repo textbook code, not batman or jaxoplanet directly.",
+          "intermediate": "Direct float64 evaluation of (q/a)*Pi in mandel_agol_f64_scalar passes all 6 non-tangency regimes at <= 3e-6 ppm with 0 NaNs, but spikes to 12.43 ppm at |z - p| = 1e-12 (and 2.98 ppm at p = 0.5, z = 0.5). Use cancellation-free Bulirsch cel formulations (Agol et al. 2020, as in jaxoplanet) or smooth quadrature (gauss_legendre_f64) when gradients or strict sub-ppm precision are required near z = p.",
+          "expert": "In-repo canonical Mandel & Agol (2002) float64 reference (packages/harness/src/exocommons_harness/transit_diff.py:L55, mandel_agol_f64_scalar) evaluates Pi(n_gr, m) via SciPy Carlson elliprf/elliprj; as |z - p| -> 1e-12, q/a = O(|z - p|^-1) times Pi = O(|z - p|) loses ~10 digits, producing 12.43 ppm at inner_tangency_z_eq_p (p=0.1, u1=0.3, u2=0.2) and 2.98 ppm at large_companion_p05, vs. <= 5e-6 ppm for cosine-substituted gauss_legendre_f64. Optional external adapters run: none installed in this run."
+        }
       },
       {
         "id": "exposure_binning_1800s",
+        "chapter": "exposure",
         "title": "Un-supersampled 1800s cadence distorts high-impact transits by >1000 ppm",
         "metric": "1024.2 ppm (N=1) -> 1.24 ppm (N=21)",
         "detail": "For a P=2.5 d, a/R*=7.5, b=0.85 transit, Kipping (2010) midpoint resampling reduces 30-minute exposure distortion monotonically by nearly three orders of magnitude.",
-        "severity": "warn"
+        "severity": "warn",
+        "gate_kind": "pitfall",
+        "evidence": [
+          {
+            "section": "exposure_row",
+            "id": "1800-1"
+          },
+          {
+            "section": "exposure_row",
+            "id": "1800-21"
+          },
+          {
+            "section": "exposure_row",
+            "id": "600-1"
+          }
+        ],
+        "related_nodes": [
+          "tool-exocommons-harness",
+          "mission-tess",
+          "mission-kepler-k2",
+          "mast-tess",
+          "tool-batman",
+          "lib-jaxoplanet",
+          "lab-cool-worlds"
+        ],
+        "related_archives": [
+          "mast-tess"
+        ],
+        "reproduce_cmd": "uv run exocommons-bench run --only exposure",
+        "source": {
+          "path": "packages/harness/src/exocommons_harness/exposure_bench.py",
+          "symbol": "exposure_flux_supersampled",
+          "line": 80
+        },
+        "explainer": {
+          "beginner": "A 30-minute (1800-second) telescope exposure blurs starlight like a long camera shutter. If you only compute the planet's position at the middle of each 30-minute bin (N = 1), your model disagrees with the true blurred brightness by 1024.2 ppm as the planet enters and leaves the star. Averaging 21 evenly spaced moments inside each exposure (supersampling, N = 21) cuts that error down to 1.24 ppm.",
+          "intermediate": "Fitting 1800 s Kepler long-cadence or early TESS FFI light curves without supersampling (N = 1) adds 1024.2 ppm error on a short-period high-impact transit (and 219.5 ppm even at 600 s TESS FFI cadence). Enable supersample_factor >= 7 (11 to 21 for strict < 5 ppm fits) and pass exact exposure time in batman, jaxoplanet, or exposure_flux_supersampled.",
+          "expert": "Kipping (2010, MNRAS 408, 1758) Eq. (36) midpoint resampling implemented in packages/harness/src/exocommons_harness/exposure_bench.py:L80 (exposure_flux_supersampled) for P = 2.5 d, a/R* = 7.5, b = 0.85, p = 0.1, u1 = 0.3, u2 = 0.2 across cadences [20, 120, 200, 600, 1800] s, verified against contact-split 64-node GL time quadrature (cross-checked < 1e-4 ppm vs. 25-digit mpmath.quad). At 1800 s, max residual drops monotonically from 1024.2 ppm (N=1) to 1.24 ppm (N=21)."
+        }
       },
       {
         "id": "ldc3_cone_approximation",
+        "chapter": "ldc3",
         "title": "Kipping (2016) LDC3 achieves ~98.2% validity and ~94.0% coverage",
         "metric": "98.18% valid, 93.97% coverage",
         "detail": "Interior f64 round-trip error stays at 6.61e-14, but the analytic circular cone cap protrudes past c2+c3+c4=1 at all four alpha_h=1 corners (I(0) = -0.00486 < 0) and misses the low-c4 wedge.",
-        "severity": "info"
+        "severity": "info",
+        "gate_kind": "pitfall",
+        "evidence": [
+          {
+            "section": "ldc3_corner",
+            "id": "(1,0,0)"
+          },
+          {
+            "section": "ldc3_corner",
+            "id": "(1,1,0)"
+          },
+          {
+            "section": "ldc3_corner",
+            "id": "(0,0,0)"
+          }
+        ],
+        "related_nodes": [
+          "tool-exocommons-harness",
+          "tool-ldc3",
+          "lab-cool-worlds",
+          "tool-batman"
+        ],
+        "related_archives": [],
+        "reproduce_cmd": "uv run exocommons-bench run --only ldc3",
+        "source": {
+          "path": "packages/harness/src/exocommons_harness/ldc3_verify.py",
+          "symbol": "run_ldc3_audit",
+          "line": 260
+        },
+        "explainer": {
+          "beginner": "Stars fade in brightness toward their outer rim (limb darkening). To sample realistic 3-parameter brightness curves cleanly, Kipping (2016) mapped a 0-to-1 coordinate cube (LDC3) onto an analytic cone. Testing ExoCommons' implementation of those published constants confirms ~98.2% of random draws yield valid stars and ~94.0% of all valid stars fit inside the cube, while a tiny ~1.8% sliver at the top edge (alpha_h = 1) dips slightly negative.",
+          "intermediate": "Kipping (2016) LDC3 round-trips cleanly in float64 (6.61e-14 max error vs. 1.02e-05 in float32) with a constant interior Jacobian. When using LDC3 as a uniform MCMC/nested-sampling prior, keep the mapping in float64 and reject or guard proposals where c2 + c3 + c4 > 1 (which occurs near alpha_h = 1).",
+          "expert": "Five-part Monte Carlo audit (packages/harness/src/exocommons_harness/ldc3_verify.py:L260, run_ldc3_audit, N=10000) of Kipping (2016, MNRAS 455, 1680) for the Sing (2009, A&A 505, 891) 3-parameter law using canonical davidkipping/LDC3 constants. Interior f64 round-trip error is 6.61e-14; 200-point mu-grid physical validity is 98.18%; bounding-box rejection coverage inside [0,1]^3 is 93.97%; all four alpha_h=1 corners exceed c2 + c3 + c4 = 1 (I(0) = -0.00486)."
+        }
       },
       {
         "id": "pdcsap_double_crowding",
+        "chapter": "vetting",
         "title": "Double-applying CROWDSAP to PDCSAP inflates planet radii by 8% to 41%",
         "metric": "+8.47% R_p at CROWDSAP=0.85 (+41.42% at 0.50)",
         "detail": "SPOC PDCSAP flux already removes aperture crowding; dividing depths by CROWDSAP again biases a 1000 ppm transit to 1176.5 ppm at CROWDSAP=0.85.",
-        "severity": "warn"
+        "severity": "warn",
+        "gate_kind": "pitfall",
+        "evidence": [
+          {
+            "section": "crowding_row",
+            "id": "0.85"
+          },
+          {
+            "section": "crowding_row",
+            "id": "0.50"
+          },
+          {
+            "section": "vetting_check",
+            "id": "pdcsap_crowding_double_correction"
+          }
+        ],
+        "related_nodes": [
+          "tool-exocommons-harness",
+          "mission-tess",
+          "mast-tess",
+          "exofop-tess",
+          "tool-triceratops",
+          "gap-blended-fp-vetting"
+        ],
+        "related_archives": [
+          "mast-tess",
+          "exofop-tess"
+        ],
+        "reproduce_cmd": "uv run exocommons-bench run --only vetting",
+        "source": {
+          "path": "packages/harness/src/exocommons_harness/vetting_checks.py",
+          "symbol": "compute_crowding_double_correction",
+          "line": 32
+        },
+        "explainer": {
+          "beginner": "TESS pixels are wide enough that light from nearby background stars spills into the same measurement box as the target star, making a planet's shadow look shallower. The FITS header value CROWDSAP records what fraction of light came from the target star, and NASA's cleaned PDCSAP light curve already applies that fix. Applying CROWDSAP a second time inflates the measured planet radius by 8.47% at CROWDSAP = 0.85 and 41.42% at CROWDSAP = 0.50.",
+          "intermediate": "SPOC PDCSAP_FLUX already subtracts the (1 - CROWDSAP) contaminating light and scales by FLFRCSAP. Never divide PDCSAP transit depths by CROWDSAP again; apply crowding corrections yourself only on raw SAP_FLUX or custom FFI aperture light curves, and verify dilution assumptions when passing light curves to TRICERATOPS.",
+          "expert": "Analytical crowding double-correction audit (packages/harness/src/exocommons_harness/vetting_checks.py:L32, compute_crowding_double_correction) per TESS SPOC ICD (EXP-TESS-ARC-ICD-TM-0014-Rev-F). Re-dividing a 1000 ppm PDCSAP transit depth by CROWDSAP scales depth by 1 / CROWDSAP and inferred R_p by 1 / sqrt(CROWDSAP) - 1, yielding 1176.5 ppm (+8.47% R_p) at CROWDSAP = 0.85 and 2000.0 ppm (+41.42% R_p) at CROWDSAP = 0.50."
+        }
       }
     ]
   },
   "transit_accuracy": {
+    "source": {
+      "path": "packages/harness/src/exocommons_harness/transit_diff.py",
+      "symbol": "run_transit_benchmarks",
+      "line": 961
+    },
+    "related_nodes": [
+      "tool-exocommons-harness",
+      "tool-batman",
+      "lib-jaxoplanet",
+      "tool-squishyplanet"
+    ],
+    "related_archives": [
+      "mast-tess"
+    ],
+    "gate_kind": "reference",
+    "explainer": {
+      "beginner": "When a planet crosses in front of its star, astronomers measure the tiny dip in starlight in parts per million (ppm) and match it against a mathematical light curve. This suite checks ExoCommons' own reference implementations of those equations against a 50-digit reference solver across 8 tricky geometric edge cases so you can see where single precision (float32) and textbook poles lose accuracy.",
+      "intermediate": "Grades three built-in quadratic limb-darkening forward models (mandel_agol_f64, mandel_agol_f32, gauss_legendre_f64) plus any optionally installed batman or jaxoplanet adapters against a 50-digit mpmath oracle across 8 geometric stress regimes and a dense 80-point separation profile with a 1.0 ppm accuracy gate.",
+      "expert": "Differential verification of quadratic occultation flux F(z, p; u1, u2) against 50-digit mpmath tanh-sinh quadrature (oracle.occultation_flux_quadratic_mp). Separates reference accuracy gates (gauss_legendre_f64 everywhere and mandel_agol_f64 away from |z - p| <= 1e-10) from intentional pitfall checks (strict binary32 Bulirsch cel and textbook (q/a)*Pi tangency poles)."
+    },
     "regimes": [
       {
         "id": "center_z0",
         "label": "Exact center (z = 0)",
         "p": 0.1,
-        "z_description": "z = 0 and micro-offset neighborhood [0, 1e-12, 1e-8]",
+        "z_description": "z = 0 and micro-offset neighborhood [0, 1e-12, 1e-8, 1e-5]",
+        "z_values": [
+          0.0,
+          1e-12,
+          1e-08,
+          1e-05
+        ],
+        "gate_ppm": 1.0,
         "u1": 0.3,
         "u2": 0.2,
+        "source": {
+          "path": "packages/harness/src/exocommons_harness/transit_diff.py",
+          "symbol": "build_pathological_regimes",
+          "line": 576
+        },
+        "related_nodes": [
+          "tool-exocommons-harness",
+          "tool-batman",
+          "lib-jaxoplanet"
+        ],
+        "explainer": {
+          "beginner": "The planet sits directly in front of the center of the star (separation z = 0) and then shifts by tiny steps away from center. Because the overlap is a clean circle inside the bright stellar core, all three in-repo reference formulas stay well below 1 part per million (ppm) error here.",
+          "intermediate": "Checks the z = 0 special branch and its immediate micro-offset neighborhood (z up to 1e-5) for p = 0.1. Poorly guarded elliptic-integral code can divide by z = 0 or jump discontinuously between the z == 0 shortcut and the general branch; both float64 reference models stay at 0.0 ppm error.",
+          "expert": "Verifies continuity between the exact central occultation branch I_lin(0) = (2/3)(1 - (1 - p^2)^(3/2)) and the Case 9 interior elliptic-integral branch at z in {0, 1e-12, 1e-8, 1e-5} for p = 0.1, u1 = 0.3, u2 = 0.2 against the 50-digit mpmath oracle."
+        },
         "models": [
           {
             "name": "mandel_agol_f64",
@@ -65,8 +294,16 @@
             "max_error_ppm": 0.0,
             "median_error_ppm": 0.0,
             "nan_count": 0,
-            "eval_us": 1.915,
-            "pass": true
+            "eval_us": 2.024,
+            "pass": true,
+            "gate_kind": "reference",
+            "implementation": {
+              "kind": "in_repo_reference",
+              "path": "packages/harness/src/exocommons_harness/transit_diff.py",
+              "symbol": "mandel_agol_f64_scalar",
+              "line": 55,
+              "upstream_node": "tool-exocommons-harness"
+            }
           },
           {
             "name": "mandel_agol_f32",
@@ -74,8 +311,16 @@
             "max_error_ppm": 0.03024,
             "median_error_ppm": 0.03024,
             "nan_count": 0,
-            "eval_us": 19.643,
-            "pass": true
+            "eval_us": 20.317,
+            "pass": true,
+            "gate_kind": "pitfall",
+            "implementation": {
+              "kind": "in_repo_reference",
+              "path": "packages/harness/src/exocommons_harness/transit_diff.py",
+              "symbol": "mandel_agol_f32_scalar",
+              "line": 195,
+              "upstream_node": "tool-exocommons-harness"
+            }
           },
           {
             "name": "gauss_legendre_f64",
@@ -83,8 +328,16 @@
             "max_error_ppm": 0.0,
             "median_error_ppm": 0.0,
             "nan_count": 0,
-            "eval_us": 9.044,
-            "pass": true
+            "eval_us": 9.206,
+            "pass": true,
+            "gate_kind": "reference",
+            "implementation": {
+              "kind": "in_repo_reference",
+              "path": "packages/harness/src/exocommons_harness/transit_diff.py",
+              "symbol": "gauss_legendre_f64",
+              "line": 395,
+              "upstream_node": "tool-exocommons-harness"
+            }
           }
         ]
       },
@@ -93,8 +346,37 @@
         "label": "Inner tangency singularity (z = p)",
         "p": 0.1,
         "z_description": "z = p +/- {0, 1e-12, 1e-10, 1e-8, 1e-7, 1e-5} around elliptic Pi pole",
+        "z_values": [
+          0.09999000000000001,
+          0.0999999,
+          0.09999999000000001,
+          0.09999999990000001,
+          0.099999999999,
+          0.1,
+          0.10000000000100001,
+          0.1000000001,
+          0.10000001,
+          0.10000010000000001,
+          0.10001
+        ],
+        "gate_ppm": 1.0,
         "u1": 0.3,
         "u2": 0.2,
+        "source": {
+          "path": "packages/harness/src/exocommons_harness/transit_diff.py",
+          "symbol": "build_pathological_regimes",
+          "line": 576
+        },
+        "related_nodes": [
+          "tool-exocommons-harness",
+          "tool-batman",
+          "lib-jaxoplanet"
+        ],
+        "explainer": {
+          "beginner": "At z = p, the planet's outer rim touches the exact center of the star. Classic textbook transit equations divide by (z - p)^2, which shrinks toward zero right here. In ExoCommons' in-repo single-precision (float32) model, that creates a massive 100,962 ppm error spike; even our textbook float64 version spikes to 12.4 ppm, while 64-node Gauss-Legendre integration avoids the division and stays at 0.0 ppm.",
+          "intermediate": "Stresses the elliptic Pi pole around z = p = 0.1 down to |z - p| = 1e-12. ExoCommons' naive float32 Mandel-Agol implementation collapses to >100,000 ppm, and direct (q/a)*Pi evaluation in float64 peaks at 12.43 ppm. Production JAX/C codes should enable float64 and use Bulirsch cel reformulations (Agol et al. 2020) or smooth quadrature like gauss_legendre_f64.",
+          "expert": "As z -> p, a = (z - p)^2 -> 0 and q = p^2 - z^2 = O(|z - p|), causing (q/a)*Pi to form an inf * 0 cancellation in canonical Mandel & Agol (2002) Case 3/9. Direct Carlson R_F/R_J evaluation in mandel_agol_f64_scalar peaks at 12.43 ppm at |z - p| = 1e-12 (0 NaNs), mandel_agol_f32_scalar hits 100,961.6 ppm, and cosine-substituted gauss_legendre_f64 holds 0.0 ppm against the 50-digit oracle."
+        },
         "models": [
           {
             "name": "mandel_agol_f64",
@@ -102,8 +384,16 @@
             "max_error_ppm": 12.433175,
             "median_error_ppm": 0.013482,
             "nan_count": 0,
-            "eval_us": 2.235,
-            "pass": false
+            "eval_us": 2.295,
+            "pass": false,
+            "gate_kind": "pitfall",
+            "implementation": {
+              "kind": "in_repo_reference",
+              "path": "packages/harness/src/exocommons_harness/transit_diff.py",
+              "symbol": "mandel_agol_f64_scalar",
+              "line": 55,
+              "upstream_node": "tool-exocommons-harness"
+            }
           },
           {
             "name": "mandel_agol_f32",
@@ -111,8 +401,16 @@
             "max_error_ppm": 100961.56463,
             "median_error_ppm": 38.559323,
             "nan_count": 0,
-            "eval_us": 26.07,
-            "pass": false
+            "eval_us": 27.582,
+            "pass": false,
+            "gate_kind": "pitfall",
+            "implementation": {
+              "kind": "in_repo_reference",
+              "path": "packages/harness/src/exocommons_harness/transit_diff.py",
+              "symbol": "mandel_agol_f32_scalar",
+              "line": 195,
+              "upstream_node": "tool-exocommons-harness"
+            }
           },
           {
             "name": "gauss_legendre_f64",
@@ -120,8 +418,16 @@
             "max_error_ppm": 0.0,
             "median_error_ppm": 0.0,
             "nan_count": 0,
-            "eval_us": 3.729,
-            "pass": true
+            "eval_us": 3.854,
+            "pass": true,
+            "gate_kind": "reference",
+            "implementation": {
+              "kind": "in_repo_reference",
+              "path": "packages/harness/src/exocommons_harness/transit_diff.py",
+              "symbol": "gauss_legendre_f64",
+              "line": 395,
+              "upstream_node": "tool-exocommons-harness"
+            }
           }
         ]
       },
@@ -130,8 +436,35 @@
         "label": "2nd/3rd contact (z = 1 - p)",
         "p": 0.1,
         "z_description": "z = (1 - p) +/- {0, 1e-10, 1e-7, 1e-6, 1e-4} around k -> 1 singularity",
+        "z_values": [
+          0.8999,
+          0.899999,
+          0.8999999000000001,
+          0.8999999999,
+          0.9,
+          0.9000000001,
+          0.9000001,
+          0.900001,
+          0.9001
+        ],
+        "gate_ppm": 1.0,
         "u1": 0.3,
         "u2": 0.2,
+        "source": {
+          "path": "packages/harness/src/exocommons_harness/transit_diff.py",
+          "symbol": "build_pathological_regimes",
+          "line": 576
+        },
+        "related_nodes": [
+          "tool-exocommons-harness",
+          "tool-batman",
+          "lib-jaxoplanet"
+        ],
+        "explainer": {
+          "beginner": "Second and third contact (z = 1 - p) are the exact moments when the planet's entire circle finishes sliding onto the star or begins leaving it. The curve bends sharply at this corner. Both double-precision (float64) models pass with practically zero error, while the in-repo float32 model drifts to 9.3 ppm.",
+          "intermediate": "Tests the ingress-end / egress-start transition at z = 1 - p = 0.9 where the elliptic modulus m -> 1 and K(m) diverges logarithmically. Both float64 models stay <= 1e-6 ppm with 0 NaNs; strict float32 drops to 9.34 ppm.",
+          "expert": "Probes the Case 2 / Case 3 branch seam at z = 1 - p +/- {0, 1e-10, 1e-7, 1e-6, 1e-4} where m = (1 - a)/(4 z p) -> 1^- (or its reciprocal in Case 3) and K(m) ~ (1/2) ln(16/(1-m)). Both mandel_agol_f64 and gauss_legendre_f64 match the 50-digit oracle within 1e-6 ppm."
+        },
         "models": [
           {
             "name": "mandel_agol_f64",
@@ -139,8 +472,16 @@
             "max_error_ppm": 1e-06,
             "median_error_ppm": 0.0,
             "nan_count": 0,
-            "eval_us": 3.889,
-            "pass": true
+            "eval_us": 5.566,
+            "pass": true,
+            "gate_kind": "reference",
+            "implementation": {
+              "kind": "in_repo_reference",
+              "path": "packages/harness/src/exocommons_harness/transit_diff.py",
+              "symbol": "mandel_agol_f64_scalar",
+              "line": 55,
+              "upstream_node": "tool-exocommons-harness"
+            }
           },
           {
             "name": "mandel_agol_f32",
@@ -148,8 +489,16 @@
             "max_error_ppm": 9.33857,
             "median_error_ppm": 0.264287,
             "nan_count": 0,
-            "eval_us": 33.753,
-            "pass": false
+            "eval_us": 55.432,
+            "pass": false,
+            "gate_kind": "pitfall",
+            "implementation": {
+              "kind": "in_repo_reference",
+              "path": "packages/harness/src/exocommons_harness/transit_diff.py",
+              "symbol": "mandel_agol_f32_scalar",
+              "line": 195,
+              "upstream_node": "tool-exocommons-harness"
+            }
           },
           {
             "name": "gauss_legendre_f64",
@@ -157,8 +506,16 @@
             "max_error_ppm": 0.0,
             "median_error_ppm": 0.0,
             "nan_count": 0,
-            "eval_us": 3.444,
-            "pass": true
+            "eval_us": 4.97,
+            "pass": true,
+            "gate_kind": "reference",
+            "implementation": {
+              "kind": "in_repo_reference",
+              "path": "packages/harness/src/exocommons_harness/transit_diff.py",
+              "symbol": "gauss_legendre_f64",
+              "line": 395,
+              "upstream_node": "tool-exocommons-harness"
+            }
           }
         ]
       },
@@ -167,8 +524,32 @@
         "label": "1st/4th contact (z = 1 + p)",
         "p": 0.1,
         "z_description": "z = (1 + p) +/- {0, 1e-9, 1e-6, 1e-3} limb entry/exit",
+        "z_values": [
+          1.0990000000000002,
+          1.0999990000000002,
+          1.099999999,
+          1.1,
+          1.1000000010000002,
+          1.100001
+        ],
+        "gate_ppm": 1.0,
         "u1": 0.3,
         "u2": 0.2,
+        "source": {
+          "path": "packages/harness/src/exocommons_harness/transit_diff.py",
+          "symbol": "build_pathological_regimes",
+          "line": 576
+        },
+        "related_nodes": [
+          "tool-exocommons-harness",
+          "tool-batman",
+          "lib-jaxoplanet"
+        ],
+        "explainer": {
+          "beginner": "First and fourth contact (z = 1 + p) are the instant the planet's edge first touches the star's outer rim and the instant it clears the star. Just inside that edge, the blocked sliver of starlight is tiny. Float64 formulas track it to 0.0 ppm, whereas float32 rounding adds 6.6 ppm of jitter.",
+          "intermediate": "Verifies smooth limb entry/exit at z = 1 + p = 1.1 down to 1e-9 offsets, where arccos arguments approach +/-1 and sqrt((1 - a)(b - 1)) vanishes. Float64 reference models hold 0.0 ppm; float32 peaks at 6.62 ppm.",
+          "expert": "Evaluates boundary clamping of k0, k1, and vanishing limb-overlap arcs at z = 1 + p +/- {0, 1e-9, 1e-6, 1e-3} (p = 0.1, u1 = 0.3, u2 = 0.2), confirming exact flux = 1.0 for z >= 1 + p and sub-nanoppm continuity just inside contact in float64."
+        },
         "models": [
           {
             "name": "mandel_agol_f64",
@@ -176,8 +557,16 @@
             "max_error_ppm": 0.0,
             "median_error_ppm": 0.0,
             "nan_count": 0,
-            "eval_us": 3.112,
-            "pass": true
+            "eval_us": 4.607,
+            "pass": true,
+            "gate_kind": "reference",
+            "implementation": {
+              "kind": "in_repo_reference",
+              "path": "packages/harness/src/exocommons_harness/transit_diff.py",
+              "symbol": "mandel_agol_f64_scalar",
+              "line": 55,
+              "upstream_node": "tool-exocommons-harness"
+            }
           },
           {
             "name": "mandel_agol_f32",
@@ -185,8 +574,16 @@
             "max_error_ppm": 6.616011,
             "median_error_ppm": 0.0,
             "nan_count": 0,
-            "eval_us": 12.203,
-            "pass": false
+            "eval_us": 19.615,
+            "pass": false,
+            "gate_kind": "pitfall",
+            "implementation": {
+              "kind": "in_repo_reference",
+              "path": "packages/harness/src/exocommons_harness/transit_diff.py",
+              "symbol": "mandel_agol_f32_scalar",
+              "line": 195,
+              "upstream_node": "tool-exocommons-harness"
+            }
           },
           {
             "name": "gauss_legendre_f64",
@@ -194,8 +591,16 @@
             "max_error_ppm": 0.0,
             "median_error_ppm": 0.0,
             "nan_count": 0,
-            "eval_us": 4.546,
-            "pass": true
+            "eval_us": 6.259,
+            "pass": true,
+            "gate_kind": "reference",
+            "implementation": {
+              "kind": "in_repo_reference",
+              "path": "packages/harness/src/exocommons_harness/transit_diff.py",
+              "symbol": "gauss_legendre_f64",
+              "line": 395,
+              "upstream_node": "tool-exocommons-harness"
+            }
           }
         ]
       },
@@ -204,8 +609,40 @@
         "label": "Triple confluence (p = 0.5, z = p = 1 - p)",
         "p": 0.5,
         "z_description": "p = 0.5 spanning z = 0, z = 0.5 +/- {0, 1e-10, 1e-7, 1e-5, 1e-4}, and limb",
+        "z_values": [
+          0.0,
+          0.25,
+          0.4999,
+          0.49999,
+          0.4999999,
+          0.4999999999,
+          0.5,
+          0.5000000001,
+          0.5000001,
+          0.50001,
+          0.5001,
+          1.0,
+          1.499
+        ],
+        "gate_ppm": 1.0,
         "u1": 0.3,
         "u2": 0.2,
+        "source": {
+          "path": "packages/harness/src/exocommons_harness/transit_diff.py",
+          "symbol": "build_pathological_regimes",
+          "line": 576
+        },
+        "related_nodes": [
+          "tool-exocommons-harness",
+          "tool-batman",
+          "lib-jaxoplanet",
+          "tool-triceratops"
+        ],
+        "explainer": {
+          "beginner": "When a companion is exactly half the star's radius (p = 0.5, typical of a small eclipsing star mimicking a planet), its inner edge touches the star's center at the exact same moment its outer edge touches the star's rim (z = 0.5). That double coincidence makes the textbook float64 formula spike by 3.0 ppm and float32 spike by 26.6 ppm, while Gauss-Legendre stays at 0.000005 ppm.",
+          "intermediate": "Tests the p = 0.5, z = 0.5 triple confluence where z = p and z = 1 - p coincide (common in false-positive eclipsing binary fits). Direct float64 Mandel-Agol spikes to 2.98 ppm near |z - 0.5| = 1e-10, float32 hits 26.59 ppm, and gauss_legendre_f64 stays at 5e-6 ppm.",
+          "expert": "Simultaneous pole confluence (a -> 0 and m -> 1) at p = 0.5, z = 0.5 +/- {0, 1e-10, 1e-7, 1e-5, 1e-4}. Textbook Mandel & Agol (2002) Case 6 exact value 1/3 - 4/(9*pi) holds at z == 0.5, but direct Case 2/3 evaluation within 1e-10 of z = 0.5 suffers 2.98 ppm cancellation in float64 (26.59 ppm in float32), whereas cosine-substituted 64-node GL remains <= 5e-6 ppm."
+        },
         "models": [
           {
             "name": "mandel_agol_f64",
@@ -213,8 +650,16 @@
             "max_error_ppm": 2.981554,
             "median_error_ppm": 1e-06,
             "nan_count": 0,
-            "eval_us": 3.772,
-            "pass": false
+            "eval_us": 3.954,
+            "pass": false,
+            "gate_kind": "pitfall",
+            "implementation": {
+              "kind": "in_repo_reference",
+              "path": "packages/harness/src/exocommons_harness/transit_diff.py",
+              "symbol": "mandel_agol_f64_scalar",
+              "line": 55,
+              "upstream_node": "tool-exocommons-harness"
+            }
           },
           {
             "name": "mandel_agol_f32",
@@ -222,8 +667,16 @@
             "max_error_ppm": 26.585175,
             "median_error_ppm": 0.042217,
             "nan_count": 0,
-            "eval_us": 32.113,
-            "pass": false
+            "eval_us": 35.209,
+            "pass": false,
+            "gate_kind": "pitfall",
+            "implementation": {
+              "kind": "in_repo_reference",
+              "path": "packages/harness/src/exocommons_harness/transit_diff.py",
+              "symbol": "mandel_agol_f32_scalar",
+              "line": 195,
+              "upstream_node": "tool-exocommons-harness"
+            }
           },
           {
             "name": "gauss_legendre_f64",
@@ -231,8 +684,16 @@
             "max_error_ppm": 5e-06,
             "median_error_ppm": 0.0,
             "nan_count": 0,
-            "eval_us": 3.192,
-            "pass": true
+            "eval_us": 5.082,
+            "pass": true,
+            "gate_kind": "reference",
+            "implementation": {
+              "kind": "in_repo_reference",
+              "path": "packages/harness/src/exocommons_harness/transit_diff.py",
+              "symbol": "gauss_legendre_f64",
+              "line": 395,
+              "upstream_node": "tool-exocommons-harness"
+            }
           }
         ]
       },
@@ -241,8 +702,36 @@
         "label": "Small terrestrial planet (p = 0.001)",
         "p": 0.001,
         "z_description": "p = 0.001 (~1.15 ppm depth) across center, z = p, disk, and limb",
+        "z_values": [
+          0.0,
+          0.0009999,
+          0.001,
+          0.0010001,
+          0.5,
+          0.999,
+          1.0,
+          1.0005
+        ],
+        "gate_ppm": 1.0,
         "u1": 0.3,
         "u2": 0.2,
+        "source": {
+          "path": "packages/harness/src/exocommons_harness/transit_diff.py",
+          "symbol": "build_pathological_regimes",
+          "line": 576
+        },
+        "related_nodes": [
+          "tool-exocommons-harness",
+          "mission-plato",
+          "mission-kepler-k2",
+          "lib-jaxoplanet",
+          "tool-batman"
+        ],
+        "explainer": {
+          "beginner": "A Moon- to Mars-sized planet (p = 0.001, one thousandth of the star's width) dims its star by only about 1.15 ppm. In single precision (float32), rounding error alone reaches 49 ppm, over 40 times larger than the entire planet signal! Both float64 models resolve this tiny dip to better than 0.00001 ppm.",
+          "intermediate": "Demonstrates catastrophic loss of significance for ultra-shallow terrestrial transits (depth ~1.15 ppm at p = 0.001): float32 ULP spacing around flux = 1.0 is ~0.12 ppm and cancellation in elliptic terms pushes mandel_agol_f32 error to 49.0 ppm. Always enable float64 (jax_enable_x64=True) for rocky-planet fits.",
+          "expert": "At p = 1e-3 (p^2 = 1e-6, central limb-darkened depth 1.1538 ppm for u1 = 0.3, u2 = 0.2), binary32 evaluation suffers both unit-roundoff quantization (eps ~ 1.19e-7) and subtractive cancellation in 1 - (1 - p^2)^(3/2) and Case 2/9 terms, yielding 48.96 ppm peak error vs. <= 3e-6 ppm for mandel_agol_f64 and 0.0 ppm for gauss_legendre_f64."
+        },
         "models": [
           {
             "name": "mandel_agol_f64",
@@ -250,8 +739,16 @@
             "max_error_ppm": 3e-06,
             "median_error_ppm": 0.0,
             "nan_count": 0,
-            "eval_us": 2.697,
-            "pass": true
+            "eval_us": 4.084,
+            "pass": true,
+            "gate_kind": "reference",
+            "implementation": {
+              "kind": "in_repo_reference",
+              "path": "packages/harness/src/exocommons_harness/transit_diff.py",
+              "symbol": "mandel_agol_f64_scalar",
+              "line": 55,
+              "upstream_node": "tool-exocommons-harness"
+            }
           },
           {
             "name": "mandel_agol_f32",
@@ -259,8 +756,16 @@
             "max_error_ppm": 48.956771,
             "median_error_ppm": 0.15481,
             "nan_count": 0,
-            "eval_us": 23.595,
-            "pass": false
+            "eval_us": 38.451,
+            "pass": false,
+            "gate_kind": "pitfall",
+            "implementation": {
+              "kind": "in_repo_reference",
+              "path": "packages/harness/src/exocommons_harness/transit_diff.py",
+              "symbol": "mandel_agol_f32_scalar",
+              "line": 195,
+              "upstream_node": "tool-exocommons-harness"
+            }
           },
           {
             "name": "gauss_legendre_f64",
@@ -268,8 +773,16 @@
             "max_error_ppm": 0.0,
             "median_error_ppm": 0.0,
             "nan_count": 0,
-            "eval_us": 4.714,
-            "pass": true
+            "eval_us": 10.999,
+            "pass": true,
+            "gate_kind": "reference",
+            "implementation": {
+              "kind": "in_repo_reference",
+              "path": "packages/harness/src/exocommons_harness/transit_diff.py",
+              "symbol": "gauss_legendre_f64",
+              "line": 395,
+              "upstream_node": "tool-exocommons-harness"
+            }
           }
         ]
       },
@@ -278,8 +791,36 @@
         "label": "Companion larger than star (p = 1.15)",
         "p": 1.15,
         "z_description": "p = 1.15 eclipsing binary across total eclipse, z = p - 1, z = p, and limb",
+        "z_values": [
+          0.0,
+          0.15,
+          0.1500001,
+          0.5,
+          1.1499998999999999,
+          1.15,
+          1.1500001,
+          1.8,
+          2.149
+        ],
+        "gate_ppm": 1.0,
         "u1": 0.3,
         "u2": 0.2,
+        "source": {
+          "path": "packages/harness/src/exocommons_harness/transit_diff.py",
+          "symbol": "build_pathological_regimes",
+          "line": 576
+        },
+        "related_nodes": [
+          "tool-exocommons-harness",
+          "tool-triceratops",
+          "tool-batman",
+          "lib-jaxoplanet"
+        ],
+        "explainer": {
+          "beginner": "Sometimes the transiting object is bigger than the star itself (p = 1.15, such as a larger companion star in an eclipsing binary or a white dwarf eclipsed by a giant planet). At center the star is completely blocked (flux = 0). Float64 models handle total eclipse and limb exit cleanly (<= 0.026 ppm), whereas float32 explodes to 81,939 ppm near z = p.",
+          "intermediate": "Exercises the p > 1 eclipsing-binary branch (total eclipse for z <= p - 1 = 0.15 plus z = p = 1.15 and limb exit up to z = 2.149), which false-positive vetting codes like TRICERATOPS evaluate routinely. Both float64 models pass easily (0.026 ppm for mandel_agol_f64, 0.0 ppm for gauss_legendre_f64), while mandel_agol_f32 spikes to 81,939.3 ppm.",
+          "expert": "Verifies Mandel & Agol (2002) Cases 10/11 (complete occultation z <= p - 1), Case 5 with p > 0.5 (m = 1/(4 p^2)), and Case 2 partial limb overlap at p = 1.15 against the 50-digit oracle. gauss_legendre_f64 holds 0.0 ppm and mandel_agol_f64 holds 0.026 ppm, while strict binary32 mandel_agol_f32 suffers 81,939.3 ppm cancellation near z = p = 1.15."
+        },
         "models": [
           {
             "name": "mandel_agol_f64",
@@ -287,8 +828,16 @@
             "max_error_ppm": 0.025975,
             "median_error_ppm": 0.0,
             "nan_count": 0,
-            "eval_us": 5.099,
-            "pass": true
+            "eval_us": 5.328,
+            "pass": true,
+            "gate_kind": "reference",
+            "implementation": {
+              "kind": "in_repo_reference",
+              "path": "packages/harness/src/exocommons_harness/transit_diff.py",
+              "symbol": "mandel_agol_f64_scalar",
+              "line": 55,
+              "upstream_node": "tool-exocommons-harness"
+            }
           },
           {
             "name": "mandel_agol_f32",
@@ -296,8 +845,16 @@
             "max_error_ppm": 81939.322916,
             "median_error_ppm": 2.487779,
             "nan_count": 0,
-            "eval_us": 30.657,
-            "pass": false
+            "eval_us": 35.276,
+            "pass": false,
+            "gate_kind": "pitfall",
+            "implementation": {
+              "kind": "in_repo_reference",
+              "path": "packages/harness/src/exocommons_harness/transit_diff.py",
+              "symbol": "mandel_agol_f32_scalar",
+              "line": 195,
+              "upstream_node": "tool-exocommons-harness"
+            }
           },
           {
             "name": "gauss_legendre_f64",
@@ -305,8 +862,16 @@
             "max_error_ppm": 0.0,
             "median_error_ppm": 0.0,
             "nan_count": 0,
-            "eval_us": 4.383,
-            "pass": true
+            "eval_us": 5.026,
+            "pass": true,
+            "gate_kind": "reference",
+            "implementation": {
+              "kind": "in_repo_reference",
+              "path": "packages/harness/src/exocommons_harness/transit_diff.py",
+              "symbol": "gauss_legendre_f64",
+              "line": 395,
+              "upstream_node": "tool-exocommons-harness"
+            }
           }
         ]
       },
@@ -315,8 +880,35 @@
         "label": "Grazing geometry (b = 0.95)",
         "p": 0.1,
         "z_description": "Grazing transit chord z = sqrt(0.95^2 + x^2) from z = 0.95 to 1.099",
+        "z_values": [
+          0.95,
+          0.9513148795220223,
+          0.9617692030835672,
+          0.982344135219425,
+          1.0124228365658292,
+          1.0511898020814319,
+          1.0830050784737808,
+          1.0977249200050074
+        ],
+        "gate_ppm": 1.0,
         "u1": 0.3,
         "u2": 0.2,
+        "source": {
+          "path": "packages/harness/src/exocommons_harness/transit_diff.py",
+          "symbol": "build_pathological_regimes",
+          "line": 576
+        },
+        "related_nodes": [
+          "tool-exocommons-harness",
+          "tool-batman",
+          "lib-jaxoplanet",
+          "tool-squishyplanet"
+        ],
+        "explainer": {
+          "beginner": "In a grazing transit (impact parameter b = 0.95), the planet only clips the dim outer edge of the star and never fully enters the disk, producing a V-shaped dip. Because brightness changes rapidly near the star's edge, float32 crosses the 1.0 ppm error threshold (1.01 ppm), while both float64 models hold 0.0 ppm.",
+          "intermediate": "Tests a realistic V-shaped grazing chord (b = 0.95, p = 0.1, z in [0.95, 1.099]) confined entirely to partial limb overlap where limb darkening is steepest. Float64 models agree with the oracle to 0.0 ppm; float32 breaches the 1.0 ppm gate at 1.01 ppm.",
+          "expert": "Evaluates Case 2 partial-occultation limb-darkening accuracy along a grazing chord z = sqrt(0.95^2 + x^2) where mu = sqrt(1 - r^2) approaches 0 and dI/dr diverges as (1 - r^2)^(-1/2). Cosine substitution in gauss_legendre_f64 and float64 Carlson elliptic integrals both stay at 0.0 ppm (vs. 1.0104 ppm for mandel_agol_f32)."
+        },
         "models": [
           {
             "name": "mandel_agol_f64",
@@ -324,8 +916,16 @@
             "max_error_ppm": 0.0,
             "median_error_ppm": 0.0,
             "nan_count": 0,
-            "eval_us": 5.881,
-            "pass": true
+            "eval_us": 9.14,
+            "pass": true,
+            "gate_kind": "reference",
+            "implementation": {
+              "kind": "in_repo_reference",
+              "path": "packages/harness/src/exocommons_harness/transit_diff.py",
+              "symbol": "mandel_agol_f64_scalar",
+              "line": 55,
+              "upstream_node": "tool-exocommons-harness"
+            }
           },
           {
             "name": "mandel_agol_f32",
@@ -333,8 +933,16 @@
             "max_error_ppm": 1.010369,
             "median_error_ppm": 0.143156,
             "nan_count": 0,
-            "eval_us": 40.767,
-            "pass": false
+            "eval_us": 67.533,
+            "pass": false,
+            "gate_kind": "pitfall",
+            "implementation": {
+              "kind": "in_repo_reference",
+              "path": "packages/harness/src/exocommons_harness/transit_diff.py",
+              "symbol": "mandel_agol_f32_scalar",
+              "line": 195,
+              "upstream_node": "tool-exocommons-harness"
+            }
           },
           {
             "name": "gauss_legendre_f64",
@@ -342,8 +950,16 @@
             "max_error_ppm": 0.0,
             "median_error_ppm": 0.0,
             "nan_count": 0,
-            "eval_us": 3.8,
-            "pass": true
+            "eval_us": 5.777,
+            "pass": true,
+            "gate_kind": "reference",
+            "implementation": {
+              "kind": "in_repo_reference",
+              "path": "packages/harness/src/exocommons_harness/transit_diff.py",
+              "symbol": "gauss_legendre_f64",
+              "line": 395,
+              "upstream_node": "tool-exocommons-harness"
+            }
           }
         ]
       }
@@ -947,8 +1563,39 @@
       600,
       1800
     ],
+    "source": {
+      "path": "packages/harness/src/exocommons_harness/exposure_bench.py",
+      "symbol": "run_exposure_benchmark",
+      "line": 180
+    },
+    "related_nodes": [
+      "tool-exocommons-harness",
+      "mission-tess",
+      "mission-kepler-k2",
+      "tool-batman",
+      "lib-jaxoplanet",
+      "lab-cool-worlds"
+    ],
+    "related_archives": [
+      "mast-tess"
+    ],
+    "gate_kind": "reference",
+    "orbit": {
+      "period_days": 2.5,
+      "a_over_rstar": 7.5,
+      "impact_param": 0.85,
+      "p": 0.1,
+      "u1": 0.3,
+      "u2": 0.2
+    },
+    "explainer": {
+      "beginner": "Space telescopes collect light over a finite exposure window (called a cadence), such as 20 seconds, 2 minutes, 10 minutes, or 30 minutes (1800 seconds). If a transit model only checks brightness at the midpoint of a 30-minute exposure (N = 1), it smears out the sharp bend as the planet enters and exits the star, introducing over 1,000 ppm of error. Averaging several evenly spaced sub-points inside each exposure (supersampling, N = 7 to 21) removes that blur.",
+      "intermediate": "Benchmarks Kipping (2010) midpoint Riemann supersampling across TESS and Kepler cadences (20 s, 120 s, 200 s, 600 s, 1800 s) for a short-period high-impact orbit (P = 2.5 d, a/R* = 7.5, b = 0.85, p = 0.1). Pass supersample_factor >= 7 (or 11 to 21 for strict sub-5 ppm budgets) whenever fitting 600 s or 1800 s cadence light curves in batman, jaxoplanet, or custom pipelines.",
+      "expert": "Kipping (2010, MNRAS 408, 1758) Eq. (36) finite-integration residual matrix for OrbitConfig(P=2.5 d, a/R*=7.5, b=0.85, p=0.1, u1=0.3, u2=0.2) across cadences [20, 120, 200, 600, 1800] s and N in [1, 3, 5, 7, 11, 21], graded against piecewise contact-split 64-node Gauss-Legendre time integration (verified to < 1e-4 ppm against 25-digit mpmath.quad). Confirms strict monotonic convergence with N at every cadence."
+    },
     "rows": [
       {
+        "id": "20-1",
         "cadence_sec": 20,
         "supersample_n": 1,
         "max_error_ppm": 1.094,
@@ -956,6 +1603,7 @@
         "impact_param": 0.85
       },
       {
+        "id": "20-3",
         "cadence_sec": 20,
         "supersample_n": 3,
         "max_error_ppm": 0.102,
@@ -963,6 +1611,7 @@
         "impact_param": 0.85
       },
       {
+        "id": "20-5",
         "cadence_sec": 20,
         "supersample_n": 5,
         "max_error_ppm": 0.0347,
@@ -970,6 +1619,7 @@
         "impact_param": 0.85
       },
       {
+        "id": "20-7",
         "cadence_sec": 20,
         "supersample_n": 7,
         "max_error_ppm": 0.0171,
@@ -977,6 +1627,7 @@
         "impact_param": 0.85
       },
       {
+        "id": "20-11",
         "cadence_sec": 20,
         "supersample_n": 11,
         "max_error_ppm": 0.0067,
@@ -984,6 +1635,7 @@
         "impact_param": 0.85
       },
       {
+        "id": "20-21",
         "cadence_sec": 20,
         "supersample_n": 21,
         "max_error_ppm": 0.0018,
@@ -991,6 +1643,7 @@
         "impact_param": 0.85
       },
       {
+        "id": "120-1",
         "cadence_sec": 120,
         "supersample_n": 1,
         "max_error_ppm": 18.4469,
@@ -998,6 +1651,7 @@
         "impact_param": 0.85
       },
       {
+        "id": "120-3",
         "cadence_sec": 120,
         "supersample_n": 3,
         "max_error_ppm": 1.8846,
@@ -1005,6 +1659,7 @@
         "impact_param": 0.85
       },
       {
+        "id": "120-5",
         "cadence_sec": 120,
         "supersample_n": 5,
         "max_error_ppm": 0.7134,
@@ -1012,6 +1667,7 @@
         "impact_param": 0.85
       },
       {
+        "id": "120-7",
         "cadence_sec": 120,
         "supersample_n": 7,
         "max_error_ppm": 0.2939,
@@ -1019,6 +1675,7 @@
         "impact_param": 0.85
       },
       {
+        "id": "120-11",
         "cadence_sec": 120,
         "supersample_n": 11,
         "max_error_ppm": 0.1211,
@@ -1026,6 +1683,7 @@
         "impact_param": 0.85
       },
       {
+        "id": "120-21",
         "cadence_sec": 120,
         "supersample_n": 21,
         "max_error_ppm": 0.0306,
@@ -1033,6 +1691,7 @@
         "impact_param": 0.85
       },
       {
+        "id": "200-1",
         "cadence_sec": 200,
         "supersample_n": 1,
         "max_error_ppm": 40.9266,
@@ -1040,6 +1699,7 @@
         "impact_param": 0.85
       },
       {
+        "id": "200-3",
         "cadence_sec": 200,
         "supersample_n": 3,
         "max_error_ppm": 4.0832,
@@ -1047,6 +1707,7 @@
         "impact_param": 0.85
       },
       {
+        "id": "200-5",
         "cadence_sec": 200,
         "supersample_n": 5,
         "max_error_ppm": 1.319,
@@ -1054,6 +1715,7 @@
         "impact_param": 0.85
       },
       {
+        "id": "200-7",
         "cadence_sec": 200,
         "supersample_n": 7,
         "max_error_ppm": 0.7024,
@@ -1061,6 +1723,7 @@
         "impact_param": 0.85
       },
       {
+        "id": "200-11",
         "cadence_sec": 200,
         "supersample_n": 11,
         "max_error_ppm": 0.2993,
@@ -1068,6 +1731,7 @@
         "impact_param": 0.85
       },
       {
+        "id": "200-21",
         "cadence_sec": 200,
         "supersample_n": 21,
         "max_error_ppm": 0.0722,
@@ -1075,6 +1739,7 @@
         "impact_param": 0.85
       },
       {
+        "id": "600-1",
         "cadence_sec": 600,
         "supersample_n": 1,
         "max_error_ppm": 219.5004,
@@ -1082,6 +1747,7 @@
         "impact_param": 0.85
       },
       {
+        "id": "600-3",
         "cadence_sec": 600,
         "supersample_n": 3,
         "max_error_ppm": 20.9676,
@@ -1089,6 +1755,7 @@
         "impact_param": 0.85
       },
       {
+        "id": "600-5",
         "cadence_sec": 600,
         "supersample_n": 5,
         "max_error_ppm": 7.1702,
@@ -1096,6 +1763,7 @@
         "impact_param": 0.85
       },
       {
+        "id": "600-7",
         "cadence_sec": 600,
         "supersample_n": 7,
         "max_error_ppm": 3.5509,
@@ -1103,6 +1771,7 @@
         "impact_param": 0.85
       },
       {
+        "id": "600-11",
         "cadence_sec": 600,
         "supersample_n": 11,
         "max_error_ppm": 1.3518,
@@ -1110,6 +1779,7 @@
         "impact_param": 0.85
       },
       {
+        "id": "600-21",
         "cadence_sec": 600,
         "supersample_n": 21,
         "max_error_ppm": 0.3769,
@@ -1117,6 +1787,7 @@
         "impact_param": 0.85
       },
       {
+        "id": "1800-1",
         "cadence_sec": 1800,
         "supersample_n": 1,
         "max_error_ppm": 1024.1586,
@@ -1124,6 +1795,7 @@
         "impact_param": 0.85
       },
       {
+        "id": "1800-3",
         "cadence_sec": 1800,
         "supersample_n": 3,
         "max_error_ppm": 79.7364,
@@ -1131,6 +1803,7 @@
         "impact_param": 0.85
       },
       {
+        "id": "1800-5",
         "cadence_sec": 1800,
         "supersample_n": 5,
         "max_error_ppm": 26.1084,
@@ -1138,6 +1811,7 @@
         "impact_param": 0.85
       },
       {
+        "id": "1800-7",
         "cadence_sec": 1800,
         "supersample_n": 7,
         "max_error_ppm": 12.5538,
@@ -1145,6 +1819,7 @@
         "impact_param": 0.85
       },
       {
+        "id": "1800-11",
         "cadence_sec": 1800,
         "supersample_n": 11,
         "max_error_ppm": 4.8203,
@@ -1152,6 +1827,7 @@
         "impact_param": 0.85
       },
       {
+        "id": "1800-21",
         "cadence_sec": 1800,
         "supersample_n": 21,
         "max_error_ppm": 1.2372,
@@ -1172,8 +1848,27 @@
       "c3": 0.02914,
       "c4": 0.03984
     },
+    "source": {
+      "path": "packages/harness/src/exocommons_harness/ldc3_verify.py",
+      "symbol": "run_ldc3_audit",
+      "line": 260
+    },
+    "related_nodes": [
+      "tool-exocommons-harness",
+      "tool-ldc3",
+      "lab-cool-worlds",
+      "tool-batman"
+    ],
+    "related_archives": [],
+    "gate_kind": "pitfall",
+    "explainer": {
+      "beginner": "Stars appear brightest at their center and darker toward their outer edge (limb darkening). A 3-number law (Sing 2009) captures subtle shading curves, but most random 3-number triples describe impossible stars with negative brightness. Kipping (2016) designed LDC3 to map a clean 0-to-1 cube into mostly valid profiles. This audit runs ExoCommons' implementation of Kipping's equations and checks five properties: round-trip accuracy, physical validity (98.18%), volume coverage (93.97%), uniformity, and all 8 cube corners.",
+      "intermediate": "Audits the Kipping (2016) LDC3 unit-cube transformation (alpha_h, alpha_r, alpha_t) -> (c2, c3, c4) in float64 and float32. Interior float64 round-trips hold 6.61e-14 accuracy (vs. 1.02e-05 in float32) with a constant Jacobian, while 1.82% of unit-cube draws near alpha_h = 1 violate I(0) >= 0 (min I = -0.00486 at the four alpha_h=1 corners). Keep the transform in float64 and guard c2 + c3 + c4 <= 1 in MCMC priors if chains approach the boundary.",
+      "expert": "Five-part verification of Kipping (2016, MNRAS 455, 1680) unit-cube map for the Sing (2009, A&A 505, 891) law I(mu)/I(1) = 1 - c2(1-mu) - c3(1-mu^(3/2)) - c4(1-mu^2) using canonical davidkipping/LDC3 constants. Measures interior f64/f32 round-trip error (6.61e-14 / 1.02e-05), 200-point mu-grid physical validity (98.18%), rejection-sampled bounding-box volume coverage (93.97% inside [0,1]^3; misses low-c4 wedge), 2-sample KS marginal uniformity, and all 8 [0,1]^3 corners (alpha_h=0 apex non-invertible degeneracy; alpha_h=1 circular-cone cap protrusion past c2 + c3 + c4 = 1)."
+    },
     "boundary_checks": [
       {
+        "id": "(0,0,0)",
         "corner": "(0,0,0)",
         "c2": 0.0,
         "c3": 0.0,
@@ -1182,6 +1877,7 @@
         "note": "Cone apex (uniform disk I(mu)=1); physically valid, but inverse map divides by zero (non-invertible degeneracy)."
       },
       {
+        "id": "(0,0,1)",
         "corner": "(0,0,1)",
         "c2": 0.0,
         "c3": 0.0,
@@ -1190,6 +1886,7 @@
         "note": "Cone apex (uniform disk I(mu)=1); physically valid, but inverse map divides by zero (non-invertible degeneracy)."
       },
       {
+        "id": "(0,1,0)",
         "corner": "(0,1,0)",
         "c2": 0.0,
         "c3": 0.0,
@@ -1198,6 +1895,7 @@
         "note": "Cone apex (uniform disk I(mu)=1); physically valid, but inverse map divides by zero (non-invertible degeneracy)."
       },
       {
+        "id": "(0,1,1)",
         "corner": "(0,1,1)",
         "c2": 0.0,
         "c3": 0.0,
@@ -1206,6 +1904,7 @@
         "note": "Cone apex (uniform disk I(mu)=1); physically valid, but inverse map divides by zero (non-invertible degeneracy)."
       },
       {
+        "id": "(1,0,0)",
         "corner": "(1,0,0)",
         "c2": 4.500842,
         "c3": -7.996825,
@@ -1214,6 +1913,7 @@
         "note": "Cone axis cap protrudes past c2+c3+c4=1 (min I=-0.00486 < 0 at mu=0); alpha_t is also azimuthally degenerate at alpha_r=0."
       },
       {
+        "id": "(1,0,1)",
         "corner": "(1,0,1)",
         "c2": 4.500842,
         "c3": -7.996825,
@@ -1222,6 +1922,7 @@
         "note": "Cone axis cap protrudes past c2+c3+c4=1 (min I=-0.00486 < 0 at mu=0); alpha_t is also azimuthally degenerate at alpha_r=0."
       },
       {
+        "id": "(1,1,0)",
         "corner": "(1,1,0)",
         "c2": 3.000842,
         "c3": -7.996825,
@@ -1230,6 +1931,7 @@
         "note": "Cone base rim (base rim at alpha_t=0); min I=-0.00486, min dI/dmu=0.00367, inverse finite=True."
       },
       {
+        "id": "(1,1,1)",
         "corner": "(1,1,1)",
         "c2": 3.000842,
         "c3": -7.996825,
@@ -1240,32 +1942,62 @@
     ]
   },
   "vetting_diagnostics": {
+    "source": {
+      "path": "packages/harness/src/exocommons_harness/vetting_checks.py",
+      "symbol": "run_vetting_diagnostics",
+      "line": 307
+    },
+    "related_nodes": [
+      "tool-exocommons-harness",
+      "mission-tess",
+      "mast-tess",
+      "exofop-tess",
+      "tool-triceratops",
+      "padova-trilegal",
+      "gap-blended-fp-vetting"
+    ],
+    "related_archives": [
+      "mast-tess",
+      "exofop-tess",
+      "padova-trilegal"
+    ],
+    "gate_kind": "reference",
+    "explainer": {
+      "beginner": "Even with perfect transit equations, real space-telescope files have practical quirks: normal missing timestamps during data downlinks, camera thruster spikes, light spilled from neighbor stars, and external archive timeouts. These five checks verify how ExoCommons handles each one and show how double-correcting crowding inflates planet sizes.",
+      "intermediate": "Quantifies five TESS SPOC and false-positive vetting behaviors: normal NaN gap retention, QUALITY=32 momentum-dump filtering with 250 ppm recovery, PDCSAP CROWDSAP double-correction radius bias, blended NEB contrast bounds, and graceful fallback when Padova TRILEGAL is unreachable.",
+      "expert": "Deterministic vetting diagnostic suite combining analytical crowding/dilution relations (CROWDSAP grid and NEB Delta_m bounds), a seeded 27.4 d 2-min SPOC injection-recovery simulation (AR(1) red noise + QUALITY bit 5/7 flags), and offline transport-injected Padova TRILEGAL timeout resilience."
+    },
     "crowding_double_correction": [
       {
+        "id": "0.50",
         "crowdsap": 0.5,
         "true_depth_ppm": 1000.0,
         "double_corrected_depth_ppm": 2000.0,
         "radius_bias_pct": 41.42
       },
       {
+        "id": "0.70",
         "crowdsap": 0.7,
         "true_depth_ppm": 1000.0,
         "double_corrected_depth_ppm": 1428.6,
         "radius_bias_pct": 19.52
       },
       {
+        "id": "0.85",
         "crowdsap": 0.85,
         "true_depth_ppm": 1000.0,
         "double_corrected_depth_ppm": 1176.5,
         "radius_bias_pct": 8.47
       },
       {
+        "id": "0.92",
         "crowdsap": 0.92,
         "true_depth_ppm": 1000.0,
         "double_corrected_depth_ppm": 1087.0,
         "radius_bias_pct": 4.26
       },
       {
+        "id": "0.98",
         "crowdsap": 0.98,
         "true_depth_ppm": 1000.0,
         "double_corrected_depth_ppm": 1020.4,
@@ -1277,31 +2009,136 @@
         "id": "spoc_nan_gap_handling",
         "name": "SPOC NaN cadence gap preservation",
         "status": "pass",
-        "summary": "Preserved 1147 normal SPOC NaN cadences (5.81% of 19728) without false corruption alerts or zero-fill bias."
+        "gate_kind": "reference",
+        "summary": "Preserved 1147 normal SPOC NaN cadences (5.81% of 19728) without false corruption alerts or zero-fill bias.",
+        "source": {
+          "path": "packages/harness/src/exocommons_harness/vetting_checks.py",
+          "symbol": "analyze_spoc_light_curve",
+          "line": 194
+        },
+        "related_nodes": [
+          "tool-exocommons-harness",
+          "mission-tess",
+          "mast-tess",
+          "lib-lightkurve"
+        ],
+        "related_archives": [
+          "mast-tess"
+        ],
+        "explainer": {
+          "beginner": "Real TESS light-curve files always include missing values (NaNs) whenever the spacecraft pauses observing to beam data back to Earth. Those gaps are normal, not broken files. Filling NaNs with zeros would create huge fake dips; this check confirms our pipeline skips them cleanly without raising a false alarm.",
+          "intermediate": "Verifies that normal SPOC orbit downlink gaps (~1.2 days per 13.7-day orbit) and ~1.5% scattered NaN cadences are masked with np.isfinite(flux) rather than rejected as corrupt FITS downloads or zero-filled before detrending.",
+          "expert": "Validates finite-cadence masking on a synthetic 27.4 d, 120 s SPOC sector light curve containing a 1.2 d QUALITY bit-7 (128) downlink gap and 1.5% scattered NaNs, confirming non-zero NaN retention (1% to 25% expected range) per EXP-TESS-ARC-ICD-TM-0014-Rev-F."
+        }
       },
       {
         "id": "spoc_momentum_dump_recovery",
         "name": "Momentum-dump QUALITY mask & 250 ppm transit recovery",
         "status": "pass",
-        "summary": "Masking 63 QUALITY=32 desaturation cadences reduced OOT RMS from 127.5 to 115.5 ppm; recovered 230.6 +/- 13.3 ppm (injected 250.0 ppm, SNR=17.3)."
+        "gate_kind": "reference",
+        "summary": "Masking 63 QUALITY=32 desaturation cadences reduced OOT RMS from 127.5 to 115.5 ppm; recovered 230.6 +/- 13.3 ppm (injected 250.0 ppm, SNR=17.3).",
+        "source": {
+          "path": "packages/harness/src/exocommons_harness/vetting_checks.py",
+          "symbol": "analyze_spoc_light_curve",
+          "line": 194
+        },
+        "related_nodes": [
+          "tool-exocommons-harness",
+          "mission-tess",
+          "mast-tess",
+          "lib-lightkurve"
+        ],
+        "related_archives": [
+          "mast-tess"
+        ],
+        "explainer": {
+          "beginner": "Every few days TESS fires its thrusters to unwind its spinning reaction wheels, briefly jittering the camera and causing bright spikes in starlight. The data file marks those moments with a QUALITY flag (bit 5, value 32). Filtering out those flagged points cuts the noise and lets us cleanly recover a faint 250 ppm injected planet dip.",
+          "intermediate": "Demonstrates filtering TESS SPOC QUALITY bit 5 (32, reaction-wheel desaturation) before sliding-median detrending and matched-filter transit recovery. Removing flagged cadences drops out-of-transit RMS and recovers the injected 250 ppm transit at high SNR in the presence of AR(1) red noise.",
+          "expert": "Synthetic 27.4 d 2-min sector injection-recovery test with AR(1) red noise (tau = 6 h, sigma = 65 ppm), white noise (90 ppm), three 1800 ppm QUALITY=32 desaturation spikes, and a P = 4.2 d, b = 0.35, 250 ppm quadratic transit. Evaluates Pont et al. (2006) duration-binned OOT uncertainty and requires strict RMS reduction, SNR >= 10, and recovery within max(40 ppm, 4 sigma)."
+        }
       },
       {
         "id": "pdcsap_crowding_double_correction",
         "name": "PDCSAP CROWDSAP double-correction bias audit",
         "status": "warn",
-        "summary": "Re-applying CROWDSAP to already-corrected PDCSAP flux inflates a 1000 ppm transit to 1176.5 ppm (+8.47% R_p) at CROWDSAP=0.85 and 2000.0 ppm (+41.42% R_p) at CROWDSAP=0.50."
+        "gate_kind": "pitfall",
+        "summary": "Re-applying CROWDSAP to already-corrected PDCSAP flux inflates a 1000 ppm transit to 1176.5 ppm (+8.47% R_p) at CROWDSAP=0.85 and 2000.0 ppm (+41.42% R_p) at CROWDSAP=0.50.",
+        "source": {
+          "path": "packages/harness/src/exocommons_harness/vetting_checks.py",
+          "symbol": "compute_crowding_double_correction",
+          "line": 32
+        },
+        "related_nodes": [
+          "tool-exocommons-harness",
+          "mission-tess",
+          "mast-tess",
+          "tool-triceratops",
+          "gap-blended-fp-vetting"
+        ],
+        "related_archives": [
+          "mast-tess"
+        ],
+        "explainer": {
+          "beginner": "TESS pixels are wide, so light from neighbor stars often mixes into your target star's light curve. The cleaned PDCSAP column already subtracts that extra neighbor light using the CROWDSAP factor. If you apply CROWDSAP a second time, you make the planet look 8.5% to 41.4% larger than it actually is.",
+          "intermediate": "Audit warning: SPOC PDCSAP_FLUX already corrects both CROWDSAP (crowding) and FLFRCSAP (aperture flux fraction). Only apply a CROWDSAP dilution factor when using raw SAP_FLUX or custom FFI photometry; never divide PDCSAP transit depths by CROWDSAP again.",
+          "expert": "Quantifies systematic depth inflation (delta_obs / CROWDSAP) and implied radius bias (1 / sqrt(CROWDSAP) - 1) across CROWDSAP in {0.50, 0.70, 0.85, 0.92, 0.98} for a 1000 ppm transit when CROWDSAP is mistakenly re-applied to SPOC PDCSAP_FLUX (EXP-TESS-ARC-ICD-TM-0014-Rev-F)."
+        }
       },
       {
         "id": "neb_dilution_sensitivity",
         "name": "Nearby eclipsing binary (NEB) aperture dilution bound",
         "status": "pass",
-        "summary": "A 50% intrinsic EB at Delta_m=6.5 inside the TESS aperture dilutes to 1252.8 ppm; companions up to Delta_m=8.25 mag can mimic a 250 ppm planetary transit."
+        "gate_kind": "reference",
+        "summary": "A 50% intrinsic EB at Delta_m=6.5 inside the TESS aperture dilutes to 1252.8 ppm; companions up to Delta_m=8.25 mag can mimic a 250 ppm planetary transit.",
+        "source": {
+          "path": "packages/harness/src/exocommons_harness/vetting_checks.py",
+          "symbol": "neb_diluted_depth_ppm",
+          "line": 60
+        },
+        "related_nodes": [
+          "tool-exocommons-harness",
+          "mission-tess",
+          "tool-triceratops",
+          "tool-astroimagej",
+          "gap-blended-fp-vetting"
+        ],
+        "related_archives": [
+          "mast-tess",
+          "gaia-tap",
+          "exofop-tess"
+        ],
+        "explainer": {
+          "beginner": "A pair of faint stars orbiting and eclipsing each other nearby in the sky can leak into a TESS pixel and impersonate a small planet around a bright star. Even a neighbor 6.5 magnitudes fainter (nearly 400 times dimmer!) can create a 1,250 ppm fake dip, and a star 8.3 magnitudes fainter can mimic a 250 ppm planet.",
+          "intermediate": "Computes the exact flux-dilution bound for a 50% intrinsic eclipsing binary blended inside a TESS aperture: Delta_m = 6.5 produces 1,252.8 ppm, and companions down to Delta_m = 8.25 mag must be cleared with Gaia DR3, TRICERATOPS, or TFOP SG1 ground photometry to rule out a 250 ppm impostor.",
+          "expert": "Evaluates apparent diluted depth delta_app = delta_EB * 10^(-0.4 Delta_m) / (1 + 10^(-0.4 Delta_m)) and the inverse maximum mimicking contrast Delta_m_max for delta_EB = 0.5, verifying both forward (1252.8 ppm at Delta_m = 6.5) and inverse (Delta_m_max = 8.25 mag for 250 ppm) bounds."
+        }
       },
       {
         "id": "trilegal_unreachable_fallback",
         "name": "TRILEGAL-unreachable graceful fallback",
         "status": "pass",
-        "summary": "Simulated Padova TRILEGAL timeout caught cleanly with zero crash; fell back to galactic_latitude_fallback_prior (0.949 stars/arcmin^2) with degraded flag."
+        "gate_kind": "reference",
+        "summary": "Simulated Padova TRILEGAL timeout caught cleanly with zero crash; fell back to galactic_latitude_fallback_prior (0.949 stars/arcmin^2) with degraded flag.",
+        "source": {
+          "path": "packages/harness/src/exocommons_harness/vetting_checks.py",
+          "symbol": "query_trilegal_with_fallback",
+          "line": 269
+        },
+        "related_nodes": [
+          "tool-exocommons-harness",
+          "padova-trilegal",
+          "tool-triceratops",
+          "gaia-tap"
+        ],
+        "related_archives": [
+          "padova-trilegal",
+          "gaia-tap"
+        ],
+        "explainer": {
+          "beginner": "Vetting tools estimate how many faint background stars hide behind a target by querying star catalogs or the Padova TRILEGAL galaxy model. Because the TRILEGAL web server frequently times out under load, this test checks that our fallback code catches a timeout cleanly and switches to a backup estimate with a warning flag instead of crashing.",
+          "intermediate": "Tests offline fault tolerance when Padova TRILEGAL CGI times out: query_trilegal_with_fallback catches TimeoutError/ConnectionError without crashing and returns a deterministic Galactic-latitude prior with degraded_fallback=True. In production TRICERATOPS, prefer real Gaia DR3 background stars over live TRILEGAL calls.",
+          "expert": "Deterministic transport-injected timeout check against the Padova TRILEGAL CGI endpoint (Girardi et al. 2005) verifying zero unhandled exceptions, explicit degraded_fallback=True provenance tagging, and smooth exponential disk prior density fallback (no live external network call performed)."
+        }
       }
     ]
   }
